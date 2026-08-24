@@ -1,0 +1,96 @@
+/**
+ * @file 常量与游戏全局状态模块 (支持本地 file:// 双击免服务器运行)
+ * @description 定义 34 种标准麻将牌型数据字典、全局游戏状态与牌库容量管理逻辑
+ */
+
+window.MJM = window.MJM || {};
+
+(function (MJM) {
+  /**
+   * 34 种标准中国麻将牌型基准定义（每副 136 张）
+   * @type {Array<{id: string, name: string, type: 'wan'|'tong'|'tiao'|'zi', baseCount: number}>}
+   */
+  const TILE_DEFINITIONS = [
+    // 万字 (36张/副)
+    { id: 'wan_1', name: '一万', type: 'wan', baseCount: 4 },
+    { id: 'wan_2', name: '二万', type: 'wan', baseCount: 4 },
+    { id: 'wan_3', name: '三万', type: 'wan', baseCount: 4 },
+    { id: 'wan_4', name: '四万', type: 'wan', baseCount: 4 },
+    { id: 'wan_5', name: '五万', type: 'wan', baseCount: 4 },
+    { id: 'wan_6', name: '六万', type: 'wan', baseCount: 4 },
+    { id: 'wan_7', name: '七万', type: 'wan', baseCount: 4 },
+    { id: 'wan_8', name: '八万', type: 'wan', baseCount: 4 },
+    { id: 'wan_9', name: '九万', type: 'wan', baseCount: 4 },
+    // 筒子 (36张/副)
+    { id: 'tong_1', name: '一筒', type: 'tong', baseCount: 4 },
+    { id: 'tong_2', name: '二筒', type: 'tong', baseCount: 4 },
+    { id: 'tong_3', name: '三筒', type: 'tong', baseCount: 4 },
+    { id: 'tong_4', name: '四筒', type: 'tong', baseCount: 4 },
+    { id: 'tong_5', name: '五筒', type: 'tong', baseCount: 4 },
+    { id: 'tong_6', name: '六筒', type: 'tong', baseCount: 4 },
+    { id: 'tong_7', name: '七筒', type: 'tong', baseCount: 4 },
+    { id: 'tong_8', name: '八筒', type: 'tong', baseCount: 4 },
+    { id: 'tong_9', name: '九筒', type: 'tong', baseCount: 4 },
+    // 条子 (36张/副)
+    { id: 'tiao_1', name: '一条', type: 'tiao', baseCount: 4 },
+    { id: 'tiao_2', name: '二条', type: 'tiao', baseCount: 4 },
+    { id: 'tiao_3', name: '三条', type: 'tiao', baseCount: 4 },
+    { id: 'tiao_4', name: '四条', type: 'tiao', baseCount: 4 },
+    { id: 'tiao_5', name: '五条', type: 'tiao', baseCount: 4 },
+    { id: 'tiao_6', name: '六条', type: 'tiao', baseCount: 4 },
+    { id: 'tiao_7', name: '七条', type: 'tiao', baseCount: 4 },
+    { id: 'tiao_8', name: '八条', type: 'tiao', baseCount: 4 },
+    { id: 'tiao_9', name: '九条', type: 'tiao', baseCount: 4 },
+    // 字牌 (28张/副)
+    { id: 'zi_dong', name: '东风', type: 'zi', baseCount: 4 },
+    { id: 'zi_nan',  name: '南风', type: 'zi', baseCount: 4 },
+    { id: 'zi_xi',   name: '西风', type: 'zi', baseCount: 4 },
+    { id: 'zi_bei',  name: '北风', type: 'zi', baseCount: 4 },
+    { id: 'zi_zhong',name: '红中', type: 'zi', baseCount: 4 },
+    { id: 'zi_fa',   name: '发财', type: 'zi', baseCount: 4 },
+    { id: 'zi_bai',  name: '白板', type: 'zi', baseCount: 4 },
+  ];
+
+  /**
+   * 游戏核心全局状态
+   */
+  const GameState = {
+    deckCount: 1,           // 默认 1 副牌 (136张)
+    inventory: {},          // 每种牌型当前可用库存数量
+    placedTiles: [],        // 场景中已放置的所有麻将记录对象
+    selectedTileId: 'wan_1',// 当前选定的准备放置牌型 ID (默认一万)
+    currentPose: 'flat',    // 当前摆放姿态: 'flat' | 'standing' | 'side'
+    rotationYSteps: 0,      // 绕 Y 轴 90° 旋转步数 (0~3)
+    heightOffset: 0,        // 悬浮离地微调高度偏移
+    isPhysicsRunning: false,// 物理引擎是否处于自由动态模拟状态
+    activeTool: 'place',    // 当前激活的工具: 'place' | 'shoot' | 'explode'
+    undoStack: [],          // 操作历史撤销栈
+  };
+
+  /**
+   * 根据指定的牌副数初始化/更新牌库库存容量
+   * @param {number} [deckNum=1] 牌副数（支持 1~4 副）
+   * @returns {void}
+   */
+  function initInventoryWithDeck(deckNum = 1) {
+    GameState.deckCount = deckNum;
+    TILE_DEFINITIONS.forEach(def => {
+      const placedCount = GameState.placedTiles.filter(t => t.tileId === def.id).length;
+      const totalCap = def.baseCount * deckNum;
+      GameState.inventory[def.id] = Math.max(0, totalCap - placedCount);
+    });
+    const countEl = document.getElementById('total-inventory-count');
+    if (countEl) {
+      countEl.textContent = 136 * deckNum;
+    }
+  }
+
+  // 默认立即执行一次初始化（装载 1 副 136 张库存）
+  initInventoryWithDeck(1);
+
+  // 挂载到全局命名空间
+  MJM.TILE_DEFINITIONS = TILE_DEFINITIONS;
+  MJM.GameState = GameState;
+  MJM.initInventoryWithDeck = initInventoryWithDeck;
+
+})(window.MJM);

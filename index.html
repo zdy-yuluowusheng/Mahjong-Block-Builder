@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>3D 麻将搭积木 / Mahjong Block Builder</title>
+  
+  <!-- 外部 3D 渲染与物理引擎库 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js"></script>
+
+  <!-- 独立 UI 样式表 -->
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- 3D WebGL 渲染容器 -->
+  <div id="canvas-container"></div>
+  <div id="crosshair" class="crosshair"></div>
+
+  <!-- 顶部主操作栏 -->
+  <div class="top-bar">
+    <div class="game-title">🀄 3D 麻将搭积木</div>
+    <div class="btn-group">
+      <button id="btn-mode-toggle" class="btn btn-primary" title="快捷键：Space 空格">
+        <span id="mode-icon">🧱</span> <span id="mode-text">搭建模式 (已锁定)</span>
+      </button>
+      <button id="btn-shoot-tool" class="btn" title="点击桌面任意位置发射保龄球/金属弹珠">
+        🎯 投球撞击
+      </button>
+      <button id="btn-explode-tool" class="btn" title="在点击位置产生冲击波引爆">
+        💥 震荡冲击
+      </button>
+      <button id="btn-shake" class="btn" title="轻微摇晃桌面测试结构稳定性">
+        ⚡ 桌面微震
+      </button>
+      <button id="btn-undo" class="btn" title="撤销上次放置 (Ctrl+Z)">↩ 撤销</button>
+      <button id="btn-clear" class="btn btn-danger" title="清空桌面全部麻将并回收">🧹 清空</button>
+    </div>
+  </div>
+
+  <!-- 左侧信息与配置面板 -->
+  <div class="left-panel">
+    <!-- 牌库总量与副数设置 -->
+    <div class="panel-card">
+      <div class="status-row">
+        <span class="status-label">已放置 / 总库存</span>
+        <span class="status-val"><span id="placed-count">0</span> / <span id="total-inventory-count">136</span> 张</span>
+      </div>
+      <div class="status-row" style="margin-top: 6px;">
+        <span class="status-label">牌组副数 (1~4 副)</span>
+      </div>
+      <div class="deck-selector">
+        <div class="deck-btn active" data-deck="1">1 副(136)</div>
+        <div class="deck-btn" data-deck="2">2 副(272)</div>
+        <div class="deck-btn" data-deck="3">3 副(408)</div>
+        <div class="deck-btn" data-deck="4">4 副(544)</div>
+      </div>
+    </div>
+
+    <!-- 物理状态与摆放姿态 -->
+    <div class="panel-card">
+      <div class="status-row">
+        <span class="status-label">物理状态</span>
+        <span class="status-val" id="phys-status-text">静止搭建 (零重力)</span>
+      </div>
+      <div class="status-row" style="margin-top: 6px;">
+        <span class="status-label">放置姿态 (快捷键 E)</span>
+      </div>
+      <div class="pose-indicator">
+        <div class="pose-btn active" data-pose="flat">平放 (Flat)</div>
+        <div class="pose-btn" data-pose="standing">竖立 (Domino)</div>
+        <div class="pose-btn" data-pose="side">侧立 (Side)</div>
+      </div>
+    </div>
+
+    <!-- 视角快速切换 -->
+    <div class="panel-card">
+      <div class="status-row">
+        <span class="status-label">机位预设</span>
+      </div>
+      <div class="btn-group" style="margin-top: 6px; width: 100%;">
+        <button class="btn" style="flex:1; padding: 5px;" id="cam-iso">斜俯视</button>
+        <button class="btn" style="flex:1; padding: 5px;" id="cam-top">俯视图</button>
+        <button class="btn" style="flex:1; padding: 5px;" id="cam-front">正前视</button>
+      </div>
+    </div>
+
+    <!-- 麻将材质样式 (默认选中翡翠绿) -->
+    <div class="panel-card">
+      <div class="status-row">
+        <span class="status-label">麻将材质样式</span>
+      </div>
+      <div class="btn-group" style="margin-top: 6px; width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 4px;">
+        <button class="btn theme-btn active" style="padding: 5px;" id="btn-theme-green">🟢 翡翠绿</button>
+        <button class="btn theme-btn" style="padding: 5px;" id="btn-theme-blue">🔵 宝石蓝</button>
+        <button class="btn theme-btn" style="padding: 5px;" id="btn-theme-gold">🟡 金蜜蜡</button>
+        <button class="btn theme-btn" style="padding: 5px;" id="btn-theme-transparent">✨ 水晶玻璃</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右侧图纸与快捷键面板 -->
+  <div class="right-panel">
+    <div class="panel-card">
+      <div class="status-row">
+        <span class="status-label" style="font-weight: 600; color: #f8fafc;">📋 经典搭建图纸</span>
+      </div>
+      <div class="blueprint-list">
+        <div class="blueprint-item" data-bp="wall">
+          <span>🧱 万里长城 (城墙)</span>
+          <span style="color:#38bdf8;">17张</span>
+        </div>
+        <div class="blueprint-item" data-bp="pyramid">
+          <span>🔺 三阶金字塔</span>
+          <span style="color:#38bdf8;">14张</span>
+        </div>
+        <div class="blueprint-item" data-bp="domino">
+          <span>🌀 多米诺回字阵</span>
+          <span style="color:#38bdf8;">24张</span>
+        </div>
+        <div class="blueprint-item" data-bp="arch">
+          <span>⛩️ 凯旋拱门</span>
+          <span style="color:#38bdf8;">6张</span>
+        </div>
+        <div class="blueprint-item" data-bp="pagoda">
+          <span>🗼 四方叠叠宝塔</span>
+          <span style="color:#38bdf8;">12张</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-card shortcut-hints">
+      <div style="font-weight: 600; color:#f8fafc; margin-bottom: 4px;">🎮 快捷键指南</div>
+      <div><span class="key">R</span> 顺时针旋转 90°</div>
+      <div><span class="key">E</span> 切换平放/竖立/侧立</div>
+      <div><span class="key">Space</span> 切换搭建/真实物理</div>
+      <div><span class="key">Del</span> / <span class="key">Backspace</span> 删除选中的牌</div>
+      <div><span class="key">Ctrl+Z</span> 撤销上次摆放</div>
+      <div><span class="key">鼠标滚轮</span> 微调悬浮高度 (Shift+滚轮)</div>
+      <div><span class="key">鼠标右键</span> 旋转视角，<span class="key">中键</span> 平移</div>
+    </div>
+  </div>
+
+  <!-- 底部牌库托盘 (Tile Inventory Dock) -->
+  <div class="bottom-dock">
+    <div class="dock-header">
+      <div class="tab-group">
+        <button class="tab-btn active" data-filter="all">全部</button>
+        <button class="tab-btn" data-filter="wan">万字</button>
+        <button class="tab-btn" data-filter="tong">筒子</button>
+        <button class="tab-btn" data-filter="tiao">条子</button>
+        <button class="tab-btn" data-filter="zi">字牌</button>
+      </div>
+      <div style="font-size: 12px; color: var(--text-muted);">
+        当前选定: <span id="current-tile-name" style="color:#38bdf8; font-weight:600;">一万</span>
+      </div>
+    </div>
+
+    <div class="tile-grid-scroll">
+      <div class="tile-grid" id="tile-dock-grid">
+        <!-- 由 JavaScript 动态填充 34 种牌型卡片 -->
+      </div>
+    </div>
+  </div>
+
+  <!-- 全局 Toast 提示框 -->
+  <div id="toast" class="toast">提示信息</div>
+
+  <!-- 模块化脚本引入（支持本地双击直接运行，零报错零依赖） -->
+  <script src="js/constants.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/texture.js"></script>
+  <script src="js/tile.js"></script>
+  <script src="js/table.js"></script>
+  <script src="js/physics.js"></script>
+  <script src="js/blueprints.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
