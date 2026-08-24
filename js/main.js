@@ -91,17 +91,36 @@ window.MJM = window.MJM || {};
     }
 
     /**
-     * 注册交互事件（鼠标移动、滚轮高度微调、点击放置与快捷键）
+     * 注册交互事件（鼠标移动、滚轮高度微调、轻触点击放置、触屏手势与快捷键）
      * @private
      * @returns {void}
      */
     initInteractions() {
-      window.addEventListener('mousemove', (e) => {
-        this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
-        this.mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
-        this.updateGhostPlacement();
+      // 触控交互辅助变量：用于精准区分短按轻触 (Tap) 与拖拽转动视角 (Orbit Drag)
+      let touchStartX = 0;
+      let touchStartY = 0;
+      let touchStartTime = 0;
+      let isTouchDragging = false;
+
+      // 全局首触解锁 Web Audio 上下文（解决 iOS / 微信浏览器音频限制）
+      const unlockAudio = () => {
+        MJM.soundEngine.initContext();
+        window.removeEventListener('touchstart', unlockAudio);
+        window.removeEventListener('pointerdown', unlockAudio);
+      };
+      window.addEventListener('touchstart', unlockAudio, { passive: true });
+      window.addEventListener('pointerdown', unlockAudio, { passive: true });
+
+      // 鼠标移动更新虚影（仅在鼠标设备上激活，避免触屏晃动）
+      window.addEventListener('pointermove', (e) => {
+        if (e.pointerType === 'mouse') {
+          this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+          this.mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+          this.updateGhostPlacement();
+        }
       });
 
+      // 滚轮高度微调
       window.addEventListener('wheel', (e) => {
         if (MJM.GameState.activeTool === 'place' && !MJM.GameState.isPhysicsRunning) {
           if (e.shiftKey) {
@@ -114,11 +133,39 @@ window.MJM = window.MJM || {};
         }
       }, { passive: false });
 
+      // 记录按下起点坐标与时间
       this.renderer.domElement.addEventListener('pointerdown', (e) => {
-        if (e.button !== 0) return;
-        this.handleCanvasClick();
+        touchStartX = e.clientX;
+        touchStartY = e.clientY;
+        touchStartTime = performance.now();
+        isTouchDragging = false;
       });
 
+      // 检测拖动距离
+      this.renderer.domElement.addEventListener('pointermove', (e) => {
+        const dist = Math.hypot(e.clientX - touchStartX, e.clientY - touchStartY);
+        if (dist > 10) {
+          isTouchDragging = true;
+        }
+      });
+
+      // 响应轻触点击放置
+      this.renderer.domElement.addEventListener('pointerup', (e) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+
+        const duration = performance.now() - touchStartTime;
+        const dist = Math.hypot(e.clientX - touchStartX, e.clientY - touchStartY);
+
+        // 如果拖动距离 < 12 像素且按压时间 < 380ms，判定为轻触点击 (Tap)
+        if (!isTouchDragging && dist < 12 && duration < 380) {
+          this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+          this.mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+          this.updateGhostPlacement();
+          this.handleCanvasClick();
+        }
+      });
+
+      // 键盘快捷键（PC 端保留）
       window.addEventListener('keydown', (e) => {
         if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
 
@@ -781,11 +828,74 @@ window.MJM = window.MJM || {};
         this.refreshAllPlacedTileMaterials();
         this.ui.showToast('🎨 已应用金黄蜜蜡风格');
       });
-      document.getElementById('btn-theme-transparent')?.addEventListener('click', () => {
+        document.getElementById('btn-theme-transparent')?.addEventListener('click', () => {
         MJM.tileFactory.updateTheme('transparent');
         updateThemeActiveBtn('btn-theme-transparent');
         this.refreshAllPlacedTileMaterials();
         this.ui.showToast('✨ 已应用【水晶玻璃麻将】！立体长方体质感，清澈透视下层');
+      });
+
+      // ==========================================
+      // 移动端专属悬浮快捷触控动作栏事件绑定
+      // ==========================================
+      const btnMobPlace = document.getElementById('m-btn-place');
+      btnMobPlace?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        // 若虚影尚未激活，则默认以视口准心中心吸附检测
+        if (!this.ghostMesh.visible) {
+          this.mouse.set(0, 0);
+          this.updateGhostPlacement();
+        }
+        if (this.ghostMesh.visible) {
+          this.placeTileAtGhost();
+        } else {
+          this.ui.showToast('💡 请转动视角对准桌面或麻将后再放置');
+        }
+      });
+
+      document.getElementById('m-btn-rotate')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        MJM.GameState.rotationYSteps = (MJM.GameState.rotationYSteps + 1) % 4;
+        this.updateGhostPlacement();
+        this.ui.showToast(`🔄 已旋转：${MJM.GameState.rotationYSteps * 90}°`);
+        MJM.soundEngine.playSnap();
+      });
+
+      document.getElementById('m-btn-pose')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.cyclePose();
+      });
+
+      document.getElementById('m-btn-height-up')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        MJM.GameState.heightOffset = Math.min(20, MJM.GameState.heightOffset + 0.4);
+        this.updateGhostPlacement();
+        this.ui.showToast(`📏 悬浮高度: +${MJM.GameState.heightOffset.toFixed(1)}`);
+        MJM.soundEngine.playSnap();
+      });
+
+      document.getElementById('m-btn-height-down')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        MJM.GameState.heightOffset = Math.max(0, MJM.GameState.heightOffset - 0.4);
+        this.updateGhostPlacement();
+        this.ui.showToast(`📏 悬浮高度: +${MJM.GameState.heightOffset.toFixed(1)}`);
+        MJM.soundEngine.playSnap();
+      });
+
+      document.getElementById('m-btn-undo')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.undoPlacement();
+      });
+
+      document.getElementById('btn-mobile-shake')?.addEventListener('click', () => {
+        if (!MJM.GameState.isPhysicsRunning) this.togglePhysicsMode();
+        this.physics.shake(MJM.GameState.placedTiles);
+        this.ui.showToast('⚡ 桌面发生微震！');
+      });
+
+      document.getElementById('btn-mobile-clear')?.addEventListener('click', () => {
+        this.clearAllTiles();
+        this.ui.closeAllDrawers();
       });
     }
 

@@ -7,6 +7,10 @@
   --border-glass: rgba(255, 255, 255, 0.18);
   --text-main: #f8fafc;
   --text-muted: #94a3b8;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
 }
 
 * {
@@ -15,12 +19,14 @@
   padding: 0;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 body, html {
   width: 100%;
   height: 100%;
   overflow: hidden;
+  position: fixed;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   background-color: #0b1120;
   color: var(--text-main);
@@ -33,6 +39,27 @@ body, html {
   width: 100%;
   height: 100%;
   z-index: 1;
+  touch-action: none;
+}
+
+/* 抽屉暗色背景遮罩 */
+.drawer-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  z-index: 80;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.drawer-overlay.active {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 /* 顶部主工具栏 */
@@ -41,7 +68,7 @@ body, html {
   top: 14px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 10;
+  z-index: 20;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -52,6 +79,8 @@ body, html {
   border-radius: 40px;
   border: 1px solid var(--border-glass);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+  max-width: 96vw;
+  transition: all 0.3s ease;
 }
 
 .game-title {
@@ -63,6 +92,7 @@ body, html {
   gap: 6px;
   padding-right: 12px;
   border-right: 1px solid var(--border-glass);
+  white-space: nowrap;
 }
 
 .btn-group {
@@ -84,7 +114,10 @@ body, html {
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
+  white-space: nowrap;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 .btn:hover {
@@ -93,7 +126,7 @@ body, html {
 }
 
 .btn:active {
-  transform: translateY(1px);
+  transform: translateY(1px) scale(0.97);
 }
 
 .btn-primary {
@@ -127,6 +160,13 @@ body, html {
   background: rgba(239, 68, 68, 0.35);
 }
 
+.mobile-only-btn {
+  display: none;
+}
+.mobile-only-card {
+  display: none;
+}
+
 /* 材质主题按钮高亮 */
 .theme-btn.active {
   background: rgba(56, 189, 248, 0.25) !important;
@@ -136,7 +176,7 @@ body, html {
   box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
 }
 
-/* 左侧状态与设置栏 */
+/* 侧边面板公共样式 (PC 为侧边悬浮窗) */
 .left-panel {
   position: absolute;
   top: 14px;
@@ -145,6 +185,38 @@ body, html {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  max-width: 220px;
+}
+
+.panel-header-mobile {
+  display: none;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border-glass);
+}
+.panel-title-mobile {
+  font-size: 14px;
+  font-weight: 700;
+  color: #38bdf8;
+}
+.btn-close-panel {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--border-glass);
+  color: var(--text-main);
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 13px;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn-close-panel:active {
+  background: rgba(255, 255, 255, 0.25);
 }
 
 .panel-card {
@@ -162,7 +234,7 @@ body, html {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   margin-bottom: 6px;
 }
 .status-row:last-child {
@@ -193,6 +265,7 @@ body, html {
   cursor: pointer;
   color: var(--text-muted);
   transition: all 0.2s;
+  -webkit-tap-highlight-color: transparent;
 }
 .deck-btn.active {
   background: #059669;
@@ -218,6 +291,7 @@ body, html {
   cursor: pointer;
   color: var(--text-muted);
   transition: all 0.2s;
+  -webkit-tap-highlight-color: transparent;
 }
 .pose-btn.active {
   background: #0284c7;
@@ -235,7 +309,7 @@ body, html {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-width: 260px;
+  max-width: 250px;
 }
 
 .blueprint-list {
@@ -255,13 +329,14 @@ body, html {
   cursor: pointer;
   font-size: 12px;
   transition: all 0.2s;
+  -webkit-tap-highlight-color: transparent;
 }
-.blueprint-item:hover {
-  background: rgba(255, 255, 255, 0.15);
+.blueprint-item:hover, .blueprint-item:active {
+  background: rgba(255, 255, 255, 0.16);
   border-color: #38bdf8;
 }
 
-/* 快捷键提示条 */
+/* 操作指南条目 */
 .shortcut-hints {
   font-size: 11px;
   color: var(--text-muted);
@@ -278,13 +353,83 @@ body, html {
   font-weight: bold;
 }
 
+/* 移动端专属悬浮快捷触控动作栏 */
+.mobile-action-bar {
+  position: absolute;
+  right: 14px;
+  bottom: 160px;
+  z-index: 30;
+  display: none;
+  flex-direction: column;
+  gap: 9px;
+  pointer-events: auto;
+}
+
+.m-fab {
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  background: var(--bg-glass);
+  border: 1px solid var(--border-glass);
+  color: var(--text-main);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.m-fab:active {
+  transform: scale(0.88);
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.m-fab-icon {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.m-fab-label {
+  font-size: 8.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  line-height: 1;
+  margin-top: 2px;
+}
+
+.m-fab-primary {
+  width: 50px;
+  height: 50px;
+  border-radius: 25px;
+  background: linear-gradient(135deg, #059669, #10b981);
+  border-color: #34d399;
+  box-shadow: 0 0 20px rgba(16, 185, 129, 0.65);
+}
+
+.m-fab-primary .m-fab-icon {
+  font-size: 20px;
+  color: #ffffff;
+}
+
+.m-fab-primary .m-fab-label {
+  color: #ecfdf5;
+  font-weight: 700;
+}
+
 /* 底部牌库托盘 (Tile Inventory Dock) */
 .bottom-dock {
   position: absolute;
   bottom: 12px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 10;
+  z-index: 20;
   width: min(960px, 96vw);
   background: var(--bg-glass);
   backdrop-filter: blur(20px);
@@ -296,6 +441,7 @@ body, html {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), bottom 0.3s ease;
 }
 
 .dock-header {
@@ -304,9 +450,48 @@ body, html {
   align-items: center;
 }
 
+.dock-info-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dock-cur-name {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.btn-dock-toggle {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-glass);
+  color: var(--text-main);
+  border-radius: 12px;
+  padding: 2px 7px;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.2s;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn-dock-toggle:active {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.bottom-dock.collapsed {
+  transform: translateX(-50%) translateY(calc(100% - 36px));
+}
+
+.bottom-dock.collapsed .btn-dock-toggle {
+  transform: rotate(180deg);
+}
+
 .tab-group {
   display: flex;
-  gap: 6px;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tab-group::-webkit-scrollbar {
+  display: none;
 }
 
 .tab-btn {
@@ -317,7 +502,9 @@ body, html {
   border: 1px solid transparent;
   color: var(--text-muted);
   cursor: pointer;
+  white-space: nowrap;
   transition: all 0.2s;
+  -webkit-tap-highlight-color: transparent;
 }
 .tab-btn.active {
   background: rgba(255, 255, 255, 0.14);
@@ -326,13 +513,14 @@ body, html {
   font-weight: 600;
 }
 
-/* 卡片滚动视口：顶部留足 12px 浮动与角标空间，绝不截断 */
+/* 卡片滚动视口 */
 .tile-grid-scroll {
   width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
   padding-top: 12px;
   padding-bottom: 6px;
+  -webkit-overflow-scrolling: touch;
 }
 .tile-grid-scroll::-webkit-scrollbar {
   height: 5px;
@@ -363,6 +551,7 @@ body, html {
   justify-content: center;
   transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s;
   z-index: 1;
+  -webkit-tap-highlight-color: transparent;
 }
 .tile-card:hover {
   transform: translateY(-5px) scale(1.03);
@@ -390,7 +579,7 @@ body, html {
   pointer-events: none;
 }
 
-/* 库存角标：置于右上角内部与边缘处，高层级始终完整可见 */
+/* 库存角标 */
 .tile-badge {
   position: absolute;
   top: -4px;
@@ -424,11 +613,13 @@ body, html {
   border-radius: 30px;
   font-size: 13px;
   font-weight: 500;
-  z-index: 100;
+  z-index: 120;
   opacity: 0;
   pointer-events: none;
   transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
   box-shadow: 0 8px 25px rgba(0, 0, 0, 0.5);
+  max-width: 90vw;
+  text-align: center;
 }
 .toast.show {
   transform: translateX(-50%) translateY(0);
@@ -448,4 +639,178 @@ body, html {
   pointer-events: none;
   z-index: 5;
   display: none;
+}
+
+/* ==========================================================================
+   移动端响应式布局 (@media max-width: 768px)
+   ========================================================================== */
+@media (max-width: 768px) {
+  .mobile-only-btn {
+    display: inline-flex !important;
+  }
+  .mobile-only-card {
+    display: block !important;
+  }
+  .btn-pc-only {
+    display: none !important;
+  }
+  .panel-header-mobile {
+    display: flex !important;
+  }
+  .mobile-action-bar {
+    display: flex !important;
+  }
+
+  /* 顶部导航栏自适应收缩 */
+  .top-bar {
+    top: max(8px, var(--safe-top));
+    width: calc(100vw - 16px);
+    padding: 6px 10px;
+    border-radius: 26px;
+    justify-content: space-between;
+  }
+  .game-title {
+    font-size: 13px;
+    padding-right: 0;
+    border-right: none;
+  }
+  .top-bar .btn {
+    padding: 5px 9px;
+    font-size: 11.5px;
+    border-radius: 16px;
+  }
+  .top-bar .btn-primary {
+    padding: 6px 12px;
+  }
+
+  /* 左侧抽屉式面板 */
+  .left-panel {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 290px;
+    max-width: 84vw;
+    height: 100vh;
+    height: 100dvh;
+    background: rgba(15, 23, 42, 0.96);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    padding: max(16px, var(--safe-top)) 16px max(16px, var(--safe-bottom)) max(16px, var(--safe-left));
+    z-index: 100;
+    transform: translateX(-105%);
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 12px 0 32px rgba(0, 0, 0, 0.7);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .left-panel.active {
+    transform: translateX(0);
+  }
+
+  /* 右侧抽屉式面板 */
+  .right-panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    width: 290px;
+    max-width: 84vw;
+    height: 100vh;
+    height: 100dvh;
+    background: rgba(15, 23, 42, 0.96);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    padding: max(16px, var(--safe-top)) max(16px, var(--safe-right)) max(16px, var(--safe-bottom)) 16px;
+    z-index: 100;
+    transform: translateX(105%);
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: -12px 0 32px rgba(0, 0, 0, 0.7);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .right-panel.active {
+    transform: translateX(0);
+  }
+
+  /* 底部牌库托盘 */
+  .bottom-dock {
+    bottom: max(6px, var(--safe-bottom));
+    width: calc(100vw - 12px);
+    padding: 7px 10px 8px 10px;
+    border-radius: 16px;
+  }
+  .tab-btn {
+    padding: 4px 9px;
+    font-size: 11.5px;
+  }
+  .dock-cur-name {
+    font-size: 11px;
+  }
+  .tile-card {
+    width: 42px;
+    height: 56px;
+    border-radius: 6px;
+  }
+  .tile-card:hover {
+    transform: none; /* 移动端触屏避免 hover 抖动 */
+  }
+  .tile-card.selected {
+    transform: translateY(-4px) scale(1.04);
+  }
+  .tile-canvas-preview {
+    width: 37px;
+    height: 50px;
+  }
+  .tile-badge {
+    font-size: 9px;
+    padding: 1px 4px;
+    top: -3px;
+    right: -3px;
+  }
+
+  /* 悬浮触控操作栏位置 */
+  .mobile-action-bar {
+    right: max(10px, var(--safe-right));
+    bottom: calc(max(6px, var(--safe-bottom)) + 120px);
+  }
+
+  /* 移动端 Toast 提示定位 */
+  .toast {
+    top: max(56px, calc(var(--safe-top) + 48px));
+    font-size: 12px;
+    padding: 6px 14px;
+  }
+}
+
+/* 手机超低横屏环境适配 (@media max-height: 500px) */
+@media (max-height: 500px) {
+  .top-bar {
+    top: 4px;
+    padding: 4px 10px;
+  }
+  .bottom-dock {
+    bottom: 4px;
+    padding: 4px 10px;
+  }
+  .tile-card {
+    width: 36px;
+    height: 48px;
+  }
+  .tile-canvas-preview {
+    width: 32px;
+    height: 42px;
+  }
+  .mobile-action-bar {
+    bottom: 75px;
+    gap: 5px;
+  }
+  .m-fab {
+    width: 36px;
+    height: 36px;
+  }
+  .m-fab-icon {
+    font-size: 13px;
+  }
+  .m-fab-label {
+    display: none;
+  }
 }

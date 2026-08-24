@@ -68,6 +68,32 @@ window.MJM = window.MJM || {};
           }
         });
       });
+
+      // 移动端抽屉面板交互绑定
+      const btnToggleLeft = document.getElementById('btn-toggle-left-panel');
+      const btnCloseLeft = document.getElementById('btn-close-left-panel');
+      const btnToggleRight = document.getElementById('btn-toggle-right-panel');
+      const btnCloseRight = document.getElementById('btn-close-right-panel');
+      const drawerOverlay = document.getElementById('drawer-overlay');
+
+      btnToggleLeft?.addEventListener('click', () => this.toggleLeftPanel(true));
+      btnCloseLeft?.addEventListener('click', () => this.toggleLeftPanel(false));
+      btnToggleRight?.addEventListener('click', () => this.toggleRightPanel(true));
+      btnCloseRight?.addEventListener('click', () => this.toggleRightPanel(false));
+      drawerOverlay?.addEventListener('click', () => this.closeAllDrawers());
+
+      // 底部托盘收起 / 展开切换
+      const btnToggleDock = document.getElementById('btn-toggle-dock');
+      btnToggleDock?.addEventListener('click', () => this.toggleDock());
+
+      // 移动端点击图纸后自动收起抽屉
+      document.querySelectorAll('.blueprint-item').forEach(item => {
+        item.addEventListener('click', () => {
+          if (window.innerWidth <= 768) {
+            this.closeAllDrawers();
+          }
+        });
+      });
     }
 
     /**
@@ -219,6 +245,66 @@ window.MJM = window.MJM || {};
       this.toastTimer = setTimeout(() => {
         toast.classList.remove('show');
       }, 2200);
+    }
+
+    /**
+     * 打开或关闭左侧抽屉面板
+     * @param {boolean} [open=true] 是否打开面板
+     * @returns {void}
+     */
+    toggleLeftPanel(open = true) {
+      const panel = document.getElementById('left-panel');
+      const overlay = document.getElementById('drawer-overlay');
+      if (!panel) return;
+
+      if (open) {
+        this.closeAllDrawers();
+        panel.classList.add('active');
+        overlay?.classList.add('active');
+      } else {
+        panel.classList.remove('active');
+        overlay?.classList.remove('active');
+      }
+    }
+
+    /**
+     * 打开或关闭右侧图纸抽屉面板
+     * @param {boolean} [open=true] 是否打开面板
+     * @returns {void}
+     */
+    toggleRightPanel(open = true) {
+      const panel = document.getElementById('right-panel');
+      const overlay = document.getElementById('drawer-overlay');
+      if (!panel) return;
+
+      if (open) {
+        this.closeAllDrawers();
+        panel.classList.add('active');
+        overlay?.classList.add('active');
+      } else {
+        panel.classList.remove('active');
+        overlay?.classList.remove('active');
+      }
+    }
+
+    /**
+     * 关闭所有打开的移动端抽屉面板与遮罩
+     * @returns {void}
+     */
+    closeAllDrawers() {
+      document.getElementById('left-panel')?.classList.remove('active');
+      document.getElementById('right-panel')?.classList.remove('active');
+      document.getElementById('drawer-overlay')?.classList.remove('active');
+    }
+
+    /**
+     * 切换底部牌库托盘的折叠/展开状态
+     * @returns {void}
+     */
+    toggleDock() {
+      const dock = document.getElementById('bottom-dock');
+      if (!dock) return;
+      dock.classList.toggle('collapsed');
     }
 
     /**
