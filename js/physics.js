@@ -138,6 +138,7 @@ window.MJM = window.MJM || {};
         roughness: 0.15
       });
       const sphereMesh = new THREE.Mesh(sphereGeo, sphereMat);
+      sphereMesh.position.copy(origin);
       sphereMesh.castShadow = true;
       scene.add(sphereMesh);
 
@@ -249,6 +250,8 @@ window.MJM = window.MJM || {};
 
         if (Date.now() - p.birthTime > 15000 || p.body.position.y < -20) {
           scene.remove(p.mesh);
+          if (p.mesh.geometry) p.mesh.geometry.dispose();
+          if (p.mesh.material) p.mesh.material.dispose();
           this.world.removeBody(p.body);
           this.projectiles.splice(i, 1);
         }
@@ -256,13 +259,15 @@ window.MJM = window.MJM || {};
     }
 
     /**
-     * 清除所有投射物
+     * 清除所有投射物并释放几何与材质资源
      * @param {THREE.Scene} scene 场景对象
      * @returns {void}
      */
     clearProjectiles(scene) {
       this.projectiles.forEach(p => {
         scene.remove(p.mesh);
+        if (p.mesh.geometry) p.mesh.geometry.dispose();
+        if (p.mesh.material) p.mesh.material.dispose();
         this.world.removeBody(p.body);
       });
       this.projectiles = [];

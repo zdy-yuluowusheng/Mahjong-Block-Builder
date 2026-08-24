@@ -429,6 +429,9 @@ window.MJM = window.MJM || {};
      */
     handleCanvasClick() {
       if (MJM.GameState.activeTool === 'shoot') {
+        if (!MJM.GameState.isPhysicsRunning) {
+          this.togglePhysicsMode();
+        }
         this.raycaster.setFromCamera(this.mouse, this.camera);
         const dir = this.raycaster.ray.direction.clone();
         this.physics.shootProjectile(this.scene, this.camera.position, dir);
@@ -437,6 +440,9 @@ window.MJM = window.MJM || {};
       }
 
       if (MJM.GameState.activeTool === 'explode') {
+        if (!MJM.GameState.isPhysicsRunning) {
+          this.togglePhysicsMode();
+        }
         this.raycaster.setFromCamera(this.mouse, this.camera);
         const allMeshes = [this.table.tableMesh];
         MJM.GameState.placedTiles.forEach(t => {
@@ -643,36 +649,47 @@ window.MJM = window.MJM || {};
     }
 
     /**
-     * 清空桌面所有麻将并全部回收
+     * 清空桌面所有麻将与投球等残留物并全部回收
      * @returns {void}
      */
     clearAllTiles() {
-      if (MJM.GameState.placedTiles.length === 0) {
+      const hasTiles = MJM.GameState.placedTiles.length > 0;
+      const hasProjectiles = this.physics.projectiles.length > 0;
+
+      if (!hasTiles && !hasProjectiles) {
         this.ui.showToast('桌面已经是空的啦');
         return;
       }
 
-      MJM.GameState.placedTiles.forEach(t => {
-        this.scene.remove(t.mesh);
-        this.physics.removeBody(t.body);
-      });
-
       this.physics.clearProjectiles(this.scene);
 
-      MJM.GameState.placedTiles = [];
-      MJM.GameState.undoStack = [];
-      MJM.GameState.heightOffset = 0;
+      if (hasTiles) {
+        MJM.GameState.placedTiles.forEach(t => {
+          this.scene.remove(t.mesh);
+          this.physics.removeBody(t.body);
+        });
 
-      MJM.initInventoryWithDeck(MJM.GameState.deckCount);
+        MJM.GameState.placedTiles = [];
+        MJM.GameState.undoStack = [];
+        MJM.GameState.heightOffset = 0;
 
-      if (MJM.GameState.isPhysicsRunning) {
-        this.togglePhysicsMode();
+        MJM.initInventoryWithDeck(MJM.GameState.deckCount);
+
+        if (MJM.GameState.isPhysicsRunning) {
+          this.togglePhysicsMode();
+        }
+
+        this.ui.updateInventoryUI();
+        this.updateGhostPlacement();
+        MJM.soundEngine.playSnap();
+        this.ui.showToast(`🧹 已清空桌面，${136 * MJM.GameState.deckCount} 张麻将全部归位`);
+      } else {
+        if (MJM.GameState.isPhysicsRunning) {
+          this.togglePhysicsMode();
+        }
+        MJM.soundEngine.playSnap();
+        this.ui.showToast('🧹 已清除桌面所有投球与残留物');
       }
-
-      this.ui.updateInventoryUI();
-      this.updateGhostPlacement();
-      MJM.soundEngine.playSnap();
-      this.ui.showToast(`🧹 已清空桌面，${136 * MJM.GameState.deckCount} 张麻将全部归位`);
     }
 
     /**
@@ -976,7 +993,7 @@ window.MJM = window.MJM || {};
       requestAnimationFrame(this.animate);
       this.controls.update();
 
-      if (MJM.GameState.isPhysicsRunning) {
+      if (MJM.GameState.isPhysicsRunning || this.physics.projectiles.length > 0) {
         this.physics.step(this.scene, MJM.GameState.placedTiles);
       }
 
