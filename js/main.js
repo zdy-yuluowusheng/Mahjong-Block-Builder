@@ -60,8 +60,8 @@ window.MJM = window.MJM || {};
      */
     initThree() {
       this.scene = new THREE.Scene();
-      this.scene.background = new THREE.Color(0x0f172a);
-      this.scene.fog = new THREE.FogExp2(0x0f172a, 0.01);
+      this.scene.background = new THREE.Color(0x060911);
+      this.scene.fog = new THREE.Fog(0x060911, 75, 240);
 
       this.camera = new THREE.PerspectiveCamera(45, this.width / this.height, 0.1, 300);
       this.camera.position.set(0, 32, 44);
@@ -72,7 +72,7 @@ window.MJM = window.MJM || {};
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.05;
+      this.renderer.toneMappingExposure = 0.85;
       if (THREE.sRGBEncoding) {
         this.renderer.outputEncoding = THREE.sRGBEncoding;
       }
@@ -139,6 +139,11 @@ window.MJM = window.MJM || {};
         touchStartY = e.clientY;
         touchStartTime = performance.now();
         isTouchDragging = false;
+
+        // 若当前处于移动端且底部牌库托盘展开，用户触摸画布操作时自动收起
+        if (this.ui.isMobile() && this.ui.isDockExpanded()) {
+          this.ui.collapseDock();
+        }
       });
 
       // 检测拖动距离
@@ -858,6 +863,9 @@ window.MJM = window.MJM || {};
       const btnMobPlace = document.getElementById('m-btn-place');
       btnMobPlace?.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (this.ui.isDockExpanded()) {
+          this.ui.collapseDock();
+        }
         // 若虚影尚未激活，则默认以视口准心中心吸附检测
         if (!this.ghostMesh.visible) {
           this.mouse.set(0, 0);

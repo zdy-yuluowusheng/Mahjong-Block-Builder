@@ -27,9 +27,10 @@ window.MJM = window.MJM || {};
      * @returns {void}
      */
     initEventListeners() {
-      // 分类标签切换
+      // 分类标签切换 (阻止冒泡，避免误触折叠)
       document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.addEventListener('click', (e) => {
+          e.stopPropagation();
           document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
           btn.classList.add('active');
           this.currentFilter = btn.dataset.filter || 'all';
@@ -82,18 +83,41 @@ window.MJM = window.MJM || {};
       btnCloseRight?.addEventListener('click', () => this.toggleRightPanel(false));
       drawerOverlay?.addEventListener('click', () => this.closeAllDrawers());
 
-      // 底部托盘收起 / 展开切换
-      const btnToggleDock = document.getElementById('btn-toggle-dock');
-      btnToggleDock?.addEventListener('click', () => this.toggleDock());
+      // 底部整栏触控交互：
+      // - 折叠状态下：点击整栏任意区域均可直接展开
+      // - 展开状态下：点击顶部边框/头部栏/收起按钮/底栏边框区域均可快速收起
+      const bottomDock = document.getElementById('bottom-dock');
+      bottomDock?.addEventListener('click', (e) => {
+        // 如果点击的是具体分类标签按钮，由其自身切换分类，不触发折叠/展开
+        if (e.target.closest('.tab-btn')) {
+          return;
+        }
+
+        // 如果点击的是麻将卡片，卡片点击事件已自行处理选牌与自动收起
+        if (e.target.closest('.tile-card')) {
+          return;
+        }
+
+        if (!this.isDockExpanded()) {
+          this.expandDock();
+        } else {
+          this.collapseDock();
+        }
+      });
 
       // 移动端点击图纸后自动收起抽屉
       document.querySelectorAll('.blueprint-item').forEach(item => {
         item.addEventListener('click', () => {
-          if (window.innerWidth <= 768) {
+          if (this.isMobile()) {
             this.closeAllDrawers();
           }
         });
       });
+
+      // 如果是移动端或小屏环境，默认先折叠牌库为迷你胶囊，释放广阔 3D 视野
+      if (this.isMobile()) {
+        this.collapseDock();
+      }
     }
 
     /**
@@ -136,7 +160,15 @@ window.MJM = window.MJM || {};
     }
 
     /**
-     * 选定指定牌型并同步高亮与滚动位置
+     * 判断当前是否处于移动端触控或窄屏/低横屏环境
+     * @returns {boolean} 是否为移动端
+     */
+    isMobile() {
+      return window.innerWidth <= 768 || window.innerHeight <= 500 || ('ontouchstart' in window);
+    }
+
+    /**
+     * 选定指定牌型并同步高亮、滚动位置及迷你胶囊条展示
      * @param {string} tileId 牌唯一标识
      * @param {boolean} [playAudio=false] 是否播放吸附音效
      * @returns {void}
@@ -145,6 +177,12 @@ window.MJM = window.MJM || {};
       MJM.GameState.selectedTileId = tileId;
       const nameEl = document.getElementById('current-tile-name');
       if (nameEl) nameEl.textContent = this.getTileName(tileId);
+
+      const countEl = document.getElementById('current-tile-count');
+      if (countEl) {
+        const count = MJM.GameState.inventory[tileId] || 0;
+        countEl.textContent = `x${count}`;
+      }
 
       document.querySelectorAll('.tile-card').forEach(c => {
         if (c.dataset.tileId === tileId) {
@@ -162,6 +200,13 @@ window.MJM = window.MJM || {};
 
       if (this.callbacks.onTileSelected) {
         this.callbacks.onTileSelected(tileId);
+      }
+
+      // 移动端选牌后，自动智能平滑收起到迷你胶囊条，将宽阔的 3D 视野完全还给玩家
+      if (this.isMobile()) {
+        setTimeout(() => {
+          this.collapseDock();
+        }, 120);
       }
     }
 
@@ -199,6 +244,12 @@ window.MJM = window.MJM || {};
       const placedCount = MJM.GameState.placedTiles.length;
       const placedCountEl = document.getElementById('placed-count');
       if (placedCountEl) placedCountEl.textContent = placedCount;
+
+      const curCountEl = document.getElementById('current-tile-count');
+      if (curCountEl) {
+        const curCount = MJM.GameState.inventory[MJM.GameState.selectedTileId] || 0;
+        curCountEl.textContent = `x${curCount}`;
+      }
 
       document.querySelectorAll('.tile-card').forEach(card => {
         const tileId = card.dataset.tileId;
@@ -298,13 +349,52 @@ window.MJM = window.MJM || {};
     }
 
     /**
+     * 折叠收起底部牌库托盘 (进入紧凑迷你胶囊条模式)
+     * @returns {void}
+     */
+    collapseDock() {
+      const dock = document.getElementById('bottom-dock');
+      const btnToggle = document.getElementById('btn-toggle-dock');
+      if (dock) {
+        dock.classList.add('collapsed');
+        if (btnToggle) btnToggle.textContent = '▲ 换牌';
+      }
+    }
+
+    /**
+     * 展开底部牌库托盘 (展示完整分类与全部花色卡片)
+     * @returns {void}
+     */
+    expandDock() {
+      const dock = document.getElementById('bottom-dock');
+      const btnToggle = document.getElementById('btn-toggle-dock');
+      if (dock) {
+        dock.classList.remove('collapsed');
+        if (btnToggle) btnToggle.textContent = '▼ 收起';
+      }
+    }
+
+    /**
      * 切换底部牌库托盘的折叠/展开状态
      * @returns {void}
      */
     toggleDock() {
       const dock = document.getElementById('bottom-dock');
       if (!dock) return;
-      dock.classList.toggle('collapsed');
+      if (dock.classList.contains('collapsed')) {
+        this.expandDock();
+      } else {
+        this.collapseDock();
+      }
+    }
+
+    /**
+     * 判断底部托盘是否处于展开状态
+     * @returns {boolean} 是否展开
+     */
+    isDockExpanded() {
+      const dock = document.getElementById('bottom-dock');
+      return dock ? !dock.classList.contains('collapsed') : false;
     }
 
     /**

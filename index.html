@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>3D 麻将搭积木 / Mahjong Block Builder</title>
   
   <!-- 浏览器 Tab 标签页「發财」麻将高清图标 -->
@@ -205,23 +205,36 @@
     </div>
   </div>
 
-  <!-- 底部牌库托盘 (Tile Inventory Dock) -->
+  <!-- 底部牌库托盘 (Tile Inventory Dock) - 支持智能折叠与全栏快速触控展开 -->
   <div id="bottom-dock" class="bottom-dock">
-    <div class="dock-header">
-      <div class="tab-group">
+    <div class="dock-header" id="dock-header">
+      <!-- 迷你胶囊条 (常态紧凑显示当前选牌) -->
+      <div class="dock-mini-capsule" id="dock-mini-capsule" title="当前选定牌型">
+        <span class="dock-mini-icon">🀄</span>
+        <span class="dock-cur-name">选定: <span id="current-tile-name" style="color:#38bdf8; font-weight:700;">一万</span></span>
+        <span class="dock-cur-count" id="current-tile-count">x4</span>
+      </div>
+
+      <!-- 折叠状态下的中间轻触提示 -->
+      <div class="dock-collapsed-hint" id="dock-collapsed-hint">
+        <span>轻触整栏展开牌库</span>
+      </div>
+
+      <!-- 分类筛选标签 (展开模式) -->
+      <div class="tab-group" id="dock-tab-group">
         <button class="tab-btn active" data-filter="all">全部</button>
         <button class="tab-btn" data-filter="wan">万字</button>
         <button class="tab-btn" data-filter="tong">筒子</button>
         <button class="tab-btn" data-filter="tiao">条子</button>
         <button class="tab-btn" data-filter="zi">字牌</button>
       </div>
+
       <div class="dock-info-bar">
-        <span class="dock-cur-name">选定: <span id="current-tile-name" style="color:#38bdf8; font-weight:600;">一万</span></span>
-        <button id="btn-toggle-dock" class="btn-dock-toggle" title="展开/收起牌库托盘">🔽</button>
+        <button id="btn-toggle-dock" class="btn-dock-toggle" title="展开/收起牌库托盘">▲ 换牌</button>
       </div>
     </div>
 
-    <div class="tile-grid-scroll">
+    <div class="tile-grid-scroll" id="tile-grid-scroll">
       <div class="tile-grid" id="tile-dock-grid">
         <!-- 由 JavaScript 动态填充 34 种牌型卡片 -->
       </div>
