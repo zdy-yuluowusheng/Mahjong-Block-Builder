@@ -1,6 +1,6 @@
 /**
  * @file UI 交互与视图管理模块 (支持本地 file:// 双击免服务器运行)
- * @description 负责牌库托盘卡片渲染、分类标签过滤、牌副数切换、姿态同步与 Toast 提示
+ * @description 负责牌库托盘卡片渲染、分类标签过滤、牌副数切换、姿态同步、自动顺延选牌与 Toast 提示
  */
 
 window.MJM = window.MJM || {};
@@ -102,20 +102,67 @@ window.MJM = window.MJM || {};
         card.appendChild(badge);
 
         card.addEventListener('click', () => {
-          MJM.GameState.selectedTileId = def.id;
-          const nameEl = document.getElementById('current-tile-name');
-          if (nameEl) nameEl.textContent = def.name;
-          document.querySelectorAll('.tile-card').forEach(c => c.classList.remove('selected'));
-          card.classList.add('selected');
-          MJM.soundEngine.playSnap();
-
-          if (this.callbacks.onTileSelected) {
-            this.callbacks.onTileSelected(def.id);
-          }
+          this.selectTile(def.id, true);
         });
 
         grid.appendChild(card);
       });
+    }
+
+    /**
+     * 选定指定牌型并同步高亮与滚动位置
+     * @param {string} tileId 牌唯一标识
+     * @param {boolean} [playAudio=false] 是否播放吸附音效
+     * @returns {void}
+     */
+    selectTile(tileId, playAudio = false) {
+      MJM.GameState.selectedTileId = tileId;
+      const nameEl = document.getElementById('current-tile-name');
+      if (nameEl) nameEl.textContent = this.getTileName(tileId);
+
+      document.querySelectorAll('.tile-card').forEach(c => {
+        if (c.dataset.tileId === tileId) {
+          c.classList.add('selected');
+          // 确保新选中的卡片平滑滚动到托盘中央可视区域
+          c.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+        } else {
+          c.classList.remove('selected');
+        }
+      });
+
+      if (playAudio) {
+        MJM.soundEngine.playSnap();
+      }
+
+      if (this.callbacks.onTileSelected) {
+        this.callbacks.onTileSelected(tileId);
+      }
+    }
+
+    /**
+     * 当前牌型用尽时，智能自动顺延选定下一张有剩余库存的牌
+     * @param {string} currentTileId 刚用尽的牌型 ID
+     * @returns {boolean} 是否成功找到并切换到下一张牌
+     */
+    autoSelectNextAvailableTile(currentTileId) {
+      const defs = MJM.TILE_DEFINITIONS;
+      const curIdx = defs.findIndex(t => t.id === currentTileId);
+      if (curIdx === -1) return false;
+
+      // 从当前牌的下一个位置循环往后搜索第一张库存大于 0 的牌
+      for (let i = 1; i < defs.length; i++) {
+        const nextIdx = (curIdx + i) % defs.length;
+        const nextDef = defs[nextIdx];
+        if ((MJM.GameState.inventory[nextDef.id] || 0) > 0) {
+          this.selectTile(nextDef.id, false);
+          this.showToast(`✨【${this.getTileName(currentTileId)}】已用完，自动选定【${nextDef.name}】`);
+          return true;
+        }
+      }
+
+      // 如果全部牌都已用尽
+      this.showToast('🎉 恭喜！牌库所有麻将已全部放置完毕');
+      return false;
     }
 
     /**

@@ -1,6 +1,6 @@
 /**
  * @file 游戏主应用核心总控模块 (支持本地 file:// 双击免服务器运行)
- * @description 组装 3D 渲染器、摄像机控制器、物理管理器、模型工厂、图纸算法、全局防穿模碰撞检测引擎与 UI 管理器
+ * @description 组装 3D 渲染器、摄像机控制器、物理管理器、模型工厂、图纸算法、全局防穿模碰撞检测引擎、智能顺延选牌与 UI 管理器
  */
 
 window.MJM = window.MJM || {};
@@ -50,7 +50,7 @@ window.MJM = window.MJM || {};
       requestAnimationFrame(this.animate);
 
       window.addEventListener('resize', this.onWindowResize.bind(this));
-      this.ui.showToast('🀄 3D 麻将搭积木已就绪！精确尺寸严丝合缝');
+      this.ui.showToast('🀄 3D 麻将搭积木已就绪！已开启用尽自动顺延选牌');
     }
 
     /**
@@ -414,7 +414,7 @@ window.MJM = window.MJM || {};
     }
 
     /**
-     * 在当前虚影位置正式放置一张麻将牌
+     * 在当前虚影位置正式放置一张麻将牌（放置后当前牌用尽则自动顺延选定下一张牌）
      * @returns {void}
      */
     placeTileAtGhost() {
@@ -456,8 +456,13 @@ window.MJM = window.MJM || {};
       this.ui.updateInventoryUI();
 
       MJM.GameState.undoStack.push({ type: 'place', tile: tileRecord });
-
       MJM.soundEngine.playClack(0.85);
+
+      // 核心优化：若当前牌型用尽（库存为 0），自动顺延选中下一张有库存的牌
+      if (MJM.GameState.inventory[tileId] <= 0) {
+        this.ui.autoSelectNextAvailableTile(tileId);
+      }
+
       this.updateGhostPlacement();
     }
 
