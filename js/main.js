@@ -89,7 +89,7 @@ window.MJM = window.MJM || {};
       requestAnimationFrame(this.animate);
 
       window.addEventListener('resize', this.onWindowResize.bind(this));
-      this.ui.showToast('🀄 3D 麻将搭积木已就绪！已开启用尽自动顺延选牌');
+      this.ui.showToast('🀄 积木麻将已就绪！已开启用尽自动顺延选牌');
     }
 
     /**
