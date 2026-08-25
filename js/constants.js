@@ -59,7 +59,7 @@ window.MJM = window.MJM || {};
     inventory: {},          // 每种牌型当前可用库存数量
     placedTiles: [],        // 场景中已放置的所有麻将记录对象
     selectedTileId: 'wan_1',// 当前选定的准备放置牌型 ID (默认一万)
-    currentPose: 'flat',    // 当前摆放姿态: 'flat' | 'standing' | 'side'
+    currentPose: 'flat',    // 当前摆放姿态: 'flat' (平放) | 'back' (背放) | 'standing' (竖立) | 'side' (侧立)
     rotationYSteps: 0,      // 绕 Y 轴 90° 旋转步数 (0~3)
     heightOffset: 0,        // 悬浮离地微调高度偏移
     isPhysicsRunning: false,// 物理引擎是否处于自由动态模拟状态

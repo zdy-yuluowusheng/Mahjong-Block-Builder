@@ -30,8 +30,8 @@ window.MJM = window.MJM || {};
         onTileSelected: () => this.updateGhostPlacement(),
         onDeckChanged: () => this.updateGhostPlacement(),
         onPoseChanged: (pose) => {
-          const names = { flat: '平放 (Flat)', standing: '竖立 (Domino)', side: '侧立 (Side)' };
-          this.ui.showToast(`📐 姿态切换为：${names[pose]}`);
+          const names = { flat: '平放 (Flat)', back: '背放 (Back)', standing: '竖立 (Domino)', side: '侧立 (Side)' };
+          this.ui.showToast(`📐 姿态切换为：${names[pose] || pose}`);
           this.updateGhostPlacement();
         },
         onSaveSnapshot: (name) => {
@@ -248,23 +248,23 @@ window.MJM = window.MJM || {};
     }
 
     /**
-     * 循环切换当前放置姿态：平放 -> 竖立 -> 侧立
+     * 循环切换当前放置姿态：平放 -> 背放 -> 竖立 -> 侧立
      * @returns {void}
      */
     cyclePose() {
-      const poses = ['flat', 'standing', 'side'];
+      const poses = ['flat', 'back', 'standing', 'side'];
       const nextIdx = (poses.indexOf(MJM.GameState.currentPose) + 1) % poses.length;
       MJM.GameState.currentPose = poses[nextIdx];
       this.ui.updatePoseUI();
       this.updateGhostPlacement();
       MJM.soundEngine.playSnap();
-      const names = { flat: '平放 (Flat)', standing: '竖立 (Domino)', side: '侧立 (Side)' };
-      this.ui.showToast(`📐 姿态切换为：${names[MJM.GameState.currentPose]}`);
+      const names = { flat: '平放 (Flat)', back: '背放 (Back)', standing: '竖立 (Domino)', side: '侧立 (Side)' };
+      this.ui.showToast(`📐 姿态切换为：${names[MJM.GameState.currentPose] || MJM.GameState.currentPose}`);
     }
 
     /**
      * 根据姿态与旋转步数，精确计算牌在 3D 世界中的三维包围半尺寸 (halfX, halfY, halfZ) 与四元数
-     * @param {string} pose 姿态 'flat' | 'standing' | 'side'
+     * @param {string} pose 姿态 'flat' | 'back' | 'standing' | 'side'
      * @param {number} rotSteps 旋转步数 0~3
      * @returns {{ halfX: number, halfY: number, halfZ: number, quaternion: THREE.Quaternion }}
      */
@@ -279,18 +279,28 @@ window.MJM = window.MJM || {};
       const isRotated = (rotSteps || 0) % 2 === 1;
 
       if (pose === 'flat') {
+        // 平放：字面朝上 (+Y)，背面朝下 (-Y)
         euler.x = -Math.PI / 2;
         euler.y = ((rotSteps || 0) * Math.PI) / 2;
         halfY = T / 2; // 0.8
         halfX = isRotated ? L / 2 : W / 2; // 1.6 或 1.2
         halfZ = isRotated ? W / 2 : L / 2; // 1.2 或 1.6
+      } else if (pose === 'back') {
+        // 背放：字面向下 (-Y)，背面朝上 (+Y)
+        euler.x = Math.PI / 2;
+        euler.y = ((rotSteps || 0) * Math.PI) / 2;
+        halfY = T / 2; // 0.8
+        halfX = isRotated ? L / 2 : W / 2; // 1.6 或 1.2
+        halfZ = isRotated ? W / 2 : L / 2; // 1.2 或 1.6
       } else if (pose === 'standing') {
+        // 竖立：正面朝向玩家 (+Z)，背面朝向 (-Z)
         euler.x = 0;
         euler.y = ((rotSteps || 0) * Math.PI) / 2;
         halfY = L / 2; // 1.6
         halfX = isRotated ? T / 2 : W / 2; // 0.8 或 1.2
         halfZ = isRotated ? W / 2 : T / 2; // 1.2 或 0.8
       } else if (pose === 'side') {
+        // 侧立：横卧立式
         euler.z = Math.PI / 2;
         euler.y = ((rotSteps || 0) * Math.PI) / 2;
         halfY = W / 2; // 1.2
@@ -793,6 +803,9 @@ window.MJM = window.MJM || {};
         const euler = new THREE.Euler(0, 0, 0, 'YXZ');
         if (pose === 'flat') {
           euler.x = -Math.PI / 2;
+          euler.y = (rotYSteps * Math.PI) / 2;
+        } else if (pose === 'back') {
+          euler.x = Math.PI / 2;
           euler.y = (rotYSteps * Math.PI) / 2;
         } else if (pose === 'standing') {
           euler.x = 0;

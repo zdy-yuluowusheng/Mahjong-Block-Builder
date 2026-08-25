@@ -525,9 +525,10 @@ body, html {
   font-weight: 700;
 }
 
-/* 姿态指示浮窗 */
+/* 姿态指示浮窗 (2x2 对称网格) */
 .pose-indicator {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 4px;
   margin-top: 6px;
 }

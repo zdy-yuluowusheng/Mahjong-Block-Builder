@@ -132,6 +132,9 @@ window.MJM = window.MJM || {};
         if (pose === 'flat') {
           euler.x = -Math.PI / 2;
           euler.y = (rotSteps * Math.PI) / 2;
+        } else if (pose === 'back') {
+          euler.x = Math.PI / 2;
+          euler.y = (rotSteps * Math.PI) / 2;
         } else if (pose === 'standing') {
           euler.x = 0;
           euler.y = (rotSteps * Math.PI) / 2;
