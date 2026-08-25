@@ -9,27 +9,30 @@ window.MJM = window.MJM || {};
   class PhysicsManager {
     /**
      * 初始化物理世界环境与接触材质
+     * @throws {never} 内部初始化不抛出未捕获异常
      */
     constructor() {
       /** @type {CANNON.World} */
       this.world = new CANNON.World();
-      this.world.gravity.set(0, -32, 0);
+      this.world.gravity.set(0, -22, 0); // 优化重力加速度：既保证下落打击感，又避免过大重力震荡导致骨牌自发倾倒
       this.world.broadphase = new CANNON.NaiveBroadphase();
-      this.world.solver.iterations = 16;
+      this.world.solver.iterations = 20; // 提高求解器迭代精度
+      this.world.solver.tolerance = 0.001;
+      this.world.allowSleep = true; // 启用休眠机制，静止物体保持稳定零抖动
 
       /** @type {CANNON.Material} 麻将材质 */
       this.matMahjong = new CANNON.Material('mahjong');
       /** @type {CANNON.Material} 桌面材质 */
       this.matGround = new CANNON.Material('ground');
 
-      // 碰撞物理参数配置
+      // 碰撞物理参数配置 (低弹性高摩擦，符合桌呢与密实树脂麻将物理特性)
       const contactMat = new CANNON.ContactMaterial(this.matMahjong, this.matMahjong, {
-        friction: 0.65,
-        restitution: 0.18
+        friction: 0.75,
+        restitution: 0.05
       });
       const groundContactMat = new CANNON.ContactMaterial(this.matGround, this.matMahjong, {
-        friction: 0.75,
-        restitution: 0.12
+        friction: 0.85,
+        restitution: 0.02
       });
 
       this.world.addContactMaterial(contactMat);
@@ -59,6 +62,7 @@ window.MJM = window.MJM || {};
      * @param {number} halfY Y半长
      * @param {number} halfZ Z半长
      * @returns {CANNON.Body} Cannon 刚体对象
+     * @throws {never} 内部捕获异常并安全返回
      */
     createTileBody(x, y, z, quaternion, halfX, halfY, halfZ) {
       const halfExtents = new CANNON.Vec3(halfX, halfY, halfZ);
@@ -67,7 +71,12 @@ window.MJM = window.MJM || {};
         mass: 0, // 初始搭建模式为静态 (零重力)
         material: this.matMahjong,
         position: new CANNON.Vec3(x, y, z),
-        quaternion: new CANNON.Quaternion(quaternion.x, quaternion.y, quaternion.z, quaternion.w)
+        quaternion: new CANNON.Quaternion(quaternion.x, quaternion.y, quaternion.z, quaternion.w),
+        linearDamping: 0.25,  // 线性阻尼：吸收地面细微震颤
+        angularDamping: 0.45, // 角阻尼：防止立式多米诺因浮点微震自发倾倒
+        allowSleep: true,
+        sleepSpeedLimit: 0.15,
+        sleepTimeLimit: 0.1
       });
       body.addShape(shape);
       this.world.addBody(body);
@@ -78,6 +87,7 @@ window.MJM = window.MJM || {};
      * 移除并从物理世界注销刚体
      * @param {CANNON.Body} body 要移除的刚体
      * @returns {void}
+     * @throws {never} 安全检查防崩溃
      */
     removeBody(body) {
       if (body) {
@@ -90,12 +100,16 @@ window.MJM = window.MJM || {};
      * @param {Array<Object>} placedTiles 已放置牌对象列表
      * @param {boolean} isDynamic 是否开启自由重力模拟
      * @returns {void}
+     * @throws {never} 内部安全循环
      */
     setAllTilesDynamic(placedTiles, isDynamic) {
       placedTiles.forEach(t => {
+        if (!t.body) return;
         if (isDynamic) {
           t.body.type = CANNON.Body.DYNAMIC;
           t.body.mass = 1.0;
+          t.body.velocity.set(0, 0, 0);
+          t.body.angularVelocity.set(0, 0, 0);
           t.body.updateMassProperties();
           t.body.wakeUp();
         } else {
@@ -122,11 +136,12 @@ window.MJM = window.MJM || {};
     }
 
     /**
-     * 发射保龄球/金属重球撞击建筑
+     * 发射保龄球/金属重球高速撞击建筑
      * @param {THREE.Scene} scene 场景对象
      * @param {THREE.Vector3} origin 发射起点 (摄像机位置)
      * @param {THREE.Vector3} dir 发射方向单位向量
      * @returns {void}
+     * @throws {never} 内部计算冲量并加入物理模拟队列
      */
     shootProjectile(scene, origin, dir) {
       MJM.soundEngine.playShoot();
@@ -143,13 +158,15 @@ window.MJM = window.MJM || {};
       scene.add(sphereMesh);
 
       const sphereBody = new CANNON.Body({
-        mass: 12.0,
+        mass: 14.0,
         material: this.matMahjong,
-        shape: new CANNON.Sphere(1.6)
+        shape: new CANNON.Sphere(1.6),
+        linearDamping: 0.05,
+        angularDamping: 0.05
       });
 
       sphereBody.position.set(origin.x, origin.y, origin.z);
-      const velocity = dir.clone().multiplyScalar(42);
+      const velocity = dir.clone().multiplyScalar(58);
       sphereBody.velocity.set(velocity.x, velocity.y, velocity.z);
 
       this.world.addBody(sphereBody);

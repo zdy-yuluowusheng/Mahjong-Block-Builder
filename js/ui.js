@@ -13,6 +13,12 @@ window.MJM = window.MJM || {};
      * @param {function(): void} callbacks.onTileSelected 选牌变更回调
      * @param {function(number): void} callbacks.onDeckChanged 牌副数变更回调
      * @param {function(string): void} callbacks.onPoseChanged 摆放姿态变更回调
+     * @param {function(string): void} [callbacks.onSelectBlueprint] 选择经典图纸回调
+     * @param {function(string): void} [callbacks.onSaveSnapshot] 保存快照回调
+     * @param {function(Object): void} [callbacks.onLoadSnapshot] 载入快照回调
+     * @param {function(): void} [callbacks.onExportCurrent] 导出当前图纸回调
+     * @param {function(File): void} [callbacks.onImportFile] 导入图纸文件回调
+     * @param {function(): void} [callbacks.onResetPhysics] 物理复位回调
      */
     constructor(callbacks = {}) {
       this.callbacks = callbacks;
@@ -169,9 +175,13 @@ window.MJM = window.MJM || {};
         }
       });
 
-      // 移动端点击图纸后自动收起抽屉
+      // 经典预设图纸一键生成与移动端自动收起
       document.querySelectorAll('.blueprint-item').forEach(item => {
         item.addEventListener('click', () => {
+          const bpKey = item.dataset.bp;
+          if (this.callbacks.onSelectBlueprint && bpKey) {
+            this.callbacks.onSelectBlueprint(bpKey);
+          }
           if (this.isMobile()) {
             this.closeAllDrawers();
           }

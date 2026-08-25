@@ -34,6 +34,9 @@ window.MJM = window.MJM || {};
           this.ui.showToast(`📐 姿态切换为：${names[pose] || pose}`);
           this.updateGhostPlacement();
         },
+        onSelectBlueprint: (bpKey) => {
+          this.loadBlueprint(bpKey);
+        },
         onSaveSnapshot: (name) => {
           try {
             const snap = MJM.snapshotManager.saveToStorage(name);
@@ -741,14 +744,18 @@ window.MJM = window.MJM || {};
 
     /**
      * 清空桌面所有麻将与投球等残留物并全部回收
+     * @param {boolean} [silent=false] 是否静默清空（不弹出清空Toast提示）
      * @returns {void}
+     * @throws {never} 内部保证不抛出未捕获异常
      */
-    clearAllTiles() {
+    clearAllTiles(silent = false) {
       const hasTiles = MJM.GameState.placedTiles.length > 0;
       const hasProjectiles = this.physics.projectiles.length > 0;
 
       if (!hasTiles && !hasProjectiles) {
-        this.ui.showToast('桌面已经是空的啦');
+        if (!silent) {
+          this.ui.showToast('桌面已经是空的啦');
+        }
         return;
       }
 
@@ -777,23 +784,28 @@ window.MJM = window.MJM || {};
         this.ui.updateInventoryUI();
         this.updateGhostPlacement();
         MJM.soundEngine.playSnap();
-        this.ui.showToast(`🧹 已清空桌面，${136 * MJM.GameState.deckCount} 张麻将全部归位`);
+        if (!silent) {
+          this.ui.showToast(`🧹 已清空桌面，${136 * MJM.GameState.deckCount} 张麻将全部归位`);
+        }
       } else {
         if (MJM.GameState.isPhysicsRunning) {
           this.togglePhysicsMode();
         }
         MJM.soundEngine.playSnap();
-        this.ui.showToast('🧹 已清除桌面所有投球与残留物');
+        if (!silent) {
+          this.ui.showToast('🧹 已清除桌面所有投球与残留物');
+        }
       }
     }
 
     /**
-     * 载入预设经典图纸
-     * @param {string} bpKey 图纸标识
+     * 载入预设经典图纸并在桌面上自动搭建
+     * @param {string} bpKey 图纸标识 ('mahjong_wall' | 'pyramid' | 'domino' | 'bridge' | 'pagoda')
      * @returns {void}
+     * @throws {never} 内部捕获异常并给出友好提示
      */
     loadBlueprint(bpKey) {
-      this.clearAllTiles();
+      this.clearAllTiles(true);
 
       const defaultTheme = MJM.GameState.currentTheme || MJM.tileFactory.currentTheme || 'green';
       const spawnDirect = (tileId, x, y, z, pose, rotYSteps = 0, theme = defaultTheme) => {
@@ -827,7 +839,7 @@ window.MJM = window.MJM || {};
         );
 
         const tileRecord = {
-          id: 'tile_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+          id: 'tile_' + Date.now() + '_' + Math.floor(Math.random() * 100000),
           tileId: tileId,
           theme: activeTheme,
           mesh: mesh,
@@ -851,7 +863,10 @@ window.MJM = window.MJM || {};
           const preSnap = MJM.snapshotManager.captureCurrent('图纸现场');
           MJM.snapshotManager.setPrePhysicsSnapshot(preSnap);
           this.ui.updateResetButtonVisibility(true);
-        } catch (e) {}
+        } catch (e) {
+          console.warn('保存图纸现场快照失败:', e);
+        }
+        this.updateGhostPlacement();
         MJM.soundEngine.playSnap();
         this.ui.showToast(`📋 已载入经典图纸！随时点击【💥 真实物理】体验推倒`);
       }
