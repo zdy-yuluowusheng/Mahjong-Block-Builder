@@ -80,6 +80,8 @@ window.MJM = window.MJM || {};
 
       // 默认选中经典翡翠绿材质
       MJM.tileFactory.updateTheme('green');
+      MJM.GameState.currentTheme = 'green';
+      MJM.tileFactory.updateGhostTheme(this.ghostMesh, 'green');
 
       this.ui.renderInventoryDock('all');
       this.ui.updateInventoryUI();
@@ -522,7 +524,8 @@ window.MJM = window.MJM || {};
         return;
       }
 
-      const mesh = MJM.tileFactory.createTileMesh(tileId);
+      const currentTheme = MJM.GameState.currentTheme || MJM.tileFactory.currentTheme || 'green';
+      const mesh = MJM.tileFactory.createTileMesh(tileId, currentTheme);
       mesh.position.copy(this.ghostMesh.position);
       mesh.quaternion.copy(this.ghostMesh.quaternion);
       this.scene.add(mesh);
@@ -540,6 +543,7 @@ window.MJM = window.MJM || {};
       const tileRecord = {
         id: 'tile_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
         tileId: tileId,
+        theme: currentTheme,
         mesh: mesh,
         body: body,
         pose: MJM.GameState.currentPose,
@@ -781,8 +785,10 @@ window.MJM = window.MJM || {};
     loadBlueprint(bpKey) {
       this.clearAllTiles();
 
-      const spawnDirect = (tileId, x, y, z, pose, rotYSteps = 0) => {
-        const mesh = MJM.tileFactory.createTileMesh(tileId);
+      const defaultTheme = MJM.GameState.currentTheme || MJM.tileFactory.currentTheme || 'green';
+      const spawnDirect = (tileId, x, y, z, pose, rotYSteps = 0, theme = defaultTheme) => {
+        const activeTheme = theme || defaultTheme;
+        const mesh = MJM.tileFactory.createTileMesh(tileId, activeTheme);
 
         const euler = new THREE.Euler(0, 0, 0, 'YXZ');
         if (pose === 'flat') {
@@ -810,6 +816,7 @@ window.MJM = window.MJM || {};
         const tileRecord = {
           id: 'tile_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
           tileId: tileId,
+          theme: activeTheme,
           mesh: mesh,
           body: body,
           pose: pose,
@@ -915,27 +922,39 @@ window.MJM = window.MJM || {};
 
       document.getElementById('btn-theme-green')?.addEventListener('click', () => {
         MJM.tileFactory.updateTheme('green');
+        MJM.GameState.currentTheme = 'green';
         updateThemeActiveBtn('btn-theme-green');
-        this.refreshAllPlacedTileMaterials();
-        this.ui.showToast('🎨 已应用经典翡翠绿风格');
+        MJM.tileFactory.updateGhostTheme(this.ghostMesh, 'green');
+        this.updateGhostPlacement();
+        this.ui.showToast('🎨 放置样式已选定为【经典翡翠绿】（接下来搭建将使用此样式）');
+        MJM.soundEngine.playSnap();
       });
       document.getElementById('btn-theme-blue')?.addEventListener('click', () => {
         MJM.tileFactory.updateTheme('blue');
+        MJM.GameState.currentTheme = 'blue';
         updateThemeActiveBtn('btn-theme-blue');
-        this.refreshAllPlacedTileMaterials();
-        this.ui.showToast('🎨 已应用经典宝石蓝风格');
+        MJM.tileFactory.updateGhostTheme(this.ghostMesh, 'blue');
+        this.updateGhostPlacement();
+        this.ui.showToast('🎨 放置样式已选定为【经典宝石蓝】（接下来搭建将使用此样式）');
+        MJM.soundEngine.playSnap();
       });
       document.getElementById('btn-theme-gold')?.addEventListener('click', () => {
         MJM.tileFactory.updateTheme('gold');
+        MJM.GameState.currentTheme = 'gold';
         updateThemeActiveBtn('btn-theme-gold');
-        this.refreshAllPlacedTileMaterials();
-        this.ui.showToast('🎨 已应用金黄蜜蜡风格');
+        MJM.tileFactory.updateGhostTheme(this.ghostMesh, 'gold');
+        this.updateGhostPlacement();
+        this.ui.showToast('🎨 放置样式已选定为【金黄蜜蜡】（接下来搭建将使用此样式）');
+        MJM.soundEngine.playSnap();
       });
-        document.getElementById('btn-theme-transparent')?.addEventListener('click', () => {
+      document.getElementById('btn-theme-transparent')?.addEventListener('click', () => {
         MJM.tileFactory.updateTheme('transparent');
+        MJM.GameState.currentTheme = 'transparent';
         updateThemeActiveBtn('btn-theme-transparent');
-        this.refreshAllPlacedTileMaterials();
-        this.ui.showToast('✨ 已应用【水晶玻璃麻将】！立体长方体质感，清澈透视下层');
+        MJM.tileFactory.updateGhostTheme(this.ghostMesh, 'transparent');
+        this.updateGhostPlacement();
+        this.ui.showToast('✨ 放置样式已选定为【水晶玻璃】（接下来搭建将使用此样式）');
+        MJM.soundEngine.playSnap();
       });
 
       // ==========================================
@@ -1006,56 +1025,14 @@ window.MJM = window.MJM || {};
     }
 
     /**
-     * 全量刷新场景中已放置的所有麻将材质
+     * 根据场景中每张牌各自保存的独立样式 (theme) 刷新其材质
      * @returns {void}
      */
     refreshAllPlacedTileMaterials() {
-      const isTrans = MJM.tileFactory.currentTheme === 'transparent';
-
       MJM.GameState.placedTiles.forEach(t => {
         if (t.mesh && t.mesh.userData) {
-          const { tileId, whiteMesh, backMesh, edgeLines } = t.mesh.userData;
-          const frontTexture = MJM.textureGen.getTexture(tileId, isTrans);
-
-          if (isTrans) {
-            whiteMesh.material = new THREE.MeshPhysicalMaterial({
-              map: frontTexture,
-              transparent: true,
-              opacity: 1.0,
-              roughness: 0.05,
-              metalness: 0.05,
-              reflectivity: 0.9,
-              clearcoat: 1.0,
-              depthWrite: false
-            });
-            whiteMesh.castShadow = false;
-            whiteMesh.receiveShadow = false;
-
-            backMesh.material = MJM.tileFactory.glassMat;
-            backMesh.castShadow = false;
-            backMesh.receiveShadow = false;
-
-            if (edgeLines) {
-              edgeLines.visible = true;
-              edgeLines.material.opacity = 0.75;
-            }
-          } else {
-            whiteMesh.material = new THREE.MeshStandardMaterial({
-              map: frontTexture,
-              roughness: 0.25,
-              metalness: 0.0
-            });
-            whiteMesh.castShadow = true;
-            whiteMesh.receiveShadow = true;
-
-            backMesh.material = MJM.tileFactory.backMat;
-            backMesh.castShadow = true;
-            backMesh.receiveShadow = true;
-
-            if (edgeLines) {
-              edgeLines.visible = false;
-            }
-          }
+          const theme = t.theme || t.mesh.userData.theme || 'green';
+          MJM.tileFactory.applyThemeToTile(t.mesh, theme);
         }
       });
     }

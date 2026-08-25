@@ -39,6 +39,7 @@ window.MJM = window.MJM || {};
         tileCount: placedTiles.length,
         tiles: placedTiles.map(t => ({
           tileId: t.tileId,
+          theme: t.theme || t.mesh?.userData?.theme || 'green',
           x: Number(t.mesh.position.x.toFixed(3)),
           y: Number(t.mesh.position.y.toFixed(3)),
           z: Number(t.mesh.position.z.toFixed(3)),
@@ -116,16 +117,17 @@ window.MJM = window.MJM || {};
         }
       });
 
-      // 4. 批量生成并放置麻将牌与刚体
+      // 4. 批量生成并放置麻将牌与刚体（保留每张牌独立样式）
       snapshot.tiles.forEach(item => {
         const tileId = item.tileId;
+        const theme = item.theme || 'green';
         const x = item.x;
         const y = item.y;
         const z = item.z;
         const pose = item.pose || 'flat';
         const rotSteps = item.rotSteps || 0;
 
-        const mesh = MJM.tileFactory.createTileMesh(tileId);
+        const mesh = MJM.tileFactory.createTileMesh(tileId, theme);
         const euler = new THREE.Euler(0, 0, 0, 'YXZ');
         if (pose === 'flat') {
           euler.x = -Math.PI / 2;
@@ -152,6 +154,7 @@ window.MJM = window.MJM || {};
         const tileRecord = {
           id: 'tile_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
           tileId: tileId,
+          theme: theme,
           mesh: mesh,
           body: body,
           pose: pose,
@@ -167,8 +170,7 @@ window.MJM = window.MJM || {};
         }
       });
 
-      // 5. 刷新材质、UI 与虚影
-      gameApp.refreshAllPlacedTileMaterials();
+      // 5. 刷新 UI 与虚影
       gameApp.ui.updateInventoryUI();
       gameApp.updateGhostPlacement();
       MJM.soundEngine.playSnap();

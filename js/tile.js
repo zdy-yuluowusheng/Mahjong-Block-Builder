@@ -130,68 +130,80 @@ window.MJM = window.MJM || {};
     }
 
     /**
-     * 初始化材质系统
+     * 初始化材质系统与多主题缓存池
      * @private
      * @returns {void}
      */
     initMaterials() {
-      this.backColorHex = '#009e47';
-      this.updateTheme('green');
-    }
+      this.backMaterials = {};
 
-    /**
-     * 切换材质主题（翡翠绿、宝石蓝、蜜蜡金、水晶玻璃）
-     * @param {string} themeKey 'green' | 'blue' | 'gold' | 'transparent'
-     * @returns {void}
-     */
-    updateTheme(themeKey) {
-      this.currentTheme = themeKey;
+      // 预先构建并缓存实色背板材质
+      const colorMap = {
+        green: '#009e47',
+        blue: '#0080dc',
+        gold: '#f59e0b'
+      };
 
-      if (themeKey === 'transparent') {
-        // 水晶玻璃长方体物理材质：具有真实玻璃的高光反射、圆角倒角折射，通透率极高
-        this.glassMat = new THREE.MeshPhysicalMaterial({
-          color: 0xffffff,
-          transparent: true,
-          opacity: 0.28,         // 保持良好透射率，同时在光照下完美显现 6 个面、圆角倒角与体积厚度
-          roughness: 0.05,       // 极光滑表面
-          metalness: 0.05,
-          reflectivity: 0.9,     // 强烈的高光折射反射，棱角分明
-          clearcoat: 1.0,        // 玻璃清漆表层
-          clearcoatRoughness: 0.03,
-          depthWrite: false
-        });
-
-        this.backMat = this.glassMat;
-      } else {
-        const colorMap = {
-          green: '#009e47',
-          blue: '#0080dc',
-          gold: '#f59e0b'
-        };
-        const colorHex = colorMap[themeKey] || '#009e47';
-        this.backColorHex = colorHex;
-        this.backMat = new THREE.MeshStandardMaterial({
+      for (const [key, colorHex] of Object.entries(colorMap)) {
+        this.backMaterials[key] = new THREE.MeshStandardMaterial({
           color: new THREE.Color(colorHex),
           roughness: 0.16,
           metalness: 0.05
         });
       }
+
+      // 水晶玻璃长方体物理材质：具有真实玻璃的高光反射、圆角倒角折射，通透率极高
+      this.glassMat = new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.28,
+        roughness: 0.05,
+        metalness: 0.05,
+        reflectivity: 0.9,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.03,
+        depthWrite: false
+      });
+      this.backMaterials['transparent'] = this.glassMat;
+
+      this.updateTheme('green');
     }
 
     /**
-     * 创建一张 3D 麻将牌（支持实色白玉或立体水晶玻璃长方体）
-     * @param {string} tileId 牌唯一标识
+     * 获取指定主题样式的背板材质
+     * @param {string} [themeKey='green'] 'green' | 'blue' | 'gold' | 'transparent'
+     * @returns {THREE.Material} 对应的 Three.js 材质对象
+     */
+    getBackMaterial(themeKey = 'green') {
+      return this.backMaterials[themeKey] || this.backMaterials['green'];
+    }
+
+    /**
+     * 切换当前激活的积木放置样式（翡翠绿、宝石蓝、蜜蜡金、水晶玻璃）
+     * @param {string} themeKey 'green' | 'blue' | 'gold' | 'transparent'
+     * @returns {void}
+     */
+    updateTheme(themeKey) {
+      this.currentTheme = themeKey || 'green';
+      this.backMat = this.getBackMaterial(this.currentTheme);
+    }
+
+    /**
+     * 创建一张 3D 麻将牌（支持指定独立材质样式）
+     * @param {string} tileId 牌唯一标识，如 "wan_1", "tong_5"
+     * @param {string} [themeKey] 独立样式主题: 'green' | 'blue' | 'gold' | 'transparent'，缺省时使用当前激活样式
      * @returns {THREE.Group} 麻将牌 Group 对象
      */
-    createTileMesh(tileId) {
-      const group = new THREE.Group();
-      const isTrans = this.currentTheme === 'transparent';
+    createTileMesh(tileId, themeKey) {
+      const activeTheme = themeKey || this.currentTheme || 'green';
+      const isTrans = activeTheme === 'transparent';
 
+      const group = new THREE.Group();
       const frontTexture = MJM.textureGen.getTexture(tileId, isTrans);
       
       let frontMat;
       if (isTrans) {
-        // 水晶玻璃正面：贴图文字清晰浮现，与玻璃物理材质完美融合
+        // 水晶玻璃正面：贴图文字清晰浮现，与玻璃物理材质融合
         frontMat = new THREE.MeshPhysicalMaterial({
           map: frontTexture,
           transparent: true,
@@ -217,7 +229,8 @@ window.MJM = window.MJM || {};
       whiteMesh.receiveShadow = !isTrans;
       group.add(whiteMesh);
 
-      const backMesh = new THREE.Mesh(this.backGeo, this.backMat);
+      const targetBackMat = this.getBackMaterial(activeTheme);
+      const backMesh = new THREE.Mesh(this.backGeo, targetBackMat);
       backMesh.position.z = -this.whiteThickness / 2;
       backMesh.castShadow = !isTrans;
       backMesh.receiveShadow = !isTrans;
@@ -235,6 +248,7 @@ window.MJM = window.MJM || {};
 
       group.userData = {
         tileId: tileId,
+        theme: activeTheme,
         isMahjong: true,
         whiteMesh: whiteMesh,
         backMesh: backMesh,
@@ -246,12 +260,89 @@ window.MJM = window.MJM || {};
     }
 
     /**
+     * 为指定的麻将 Mesh 单独应用或更换材质样式
+     * @param {THREE.Group} group 麻将牌 Group 对象
+     * @param {string} themeKey 目标样式主题: 'green' | 'blue' | 'gold' | 'transparent'
+     * @returns {void}
+     */
+    applyThemeToTile(group, themeKey) {
+      if (!group || !group.userData) return;
+      const targetTheme = themeKey || 'green';
+      const isTrans = targetTheme === 'transparent';
+      const { tileId, whiteMesh, backMesh, edgeLines } = group.userData;
+
+      const frontTexture = MJM.textureGen.getTexture(tileId, isTrans);
+
+      if (isTrans) {
+        whiteMesh.material = new THREE.MeshPhysicalMaterial({
+          map: frontTexture,
+          transparent: true,
+          opacity: 1.0,
+          roughness: 0.05,
+          metalness: 0.05,
+          reflectivity: 0.9,
+          clearcoat: 1.0,
+          depthWrite: false
+        });
+        whiteMesh.castShadow = false;
+        whiteMesh.receiveShadow = false;
+
+        backMesh.material = this.glassMat;
+        backMesh.castShadow = false;
+        backMesh.receiveShadow = false;
+
+        if (edgeLines) {
+          edgeLines.visible = true;
+          edgeLines.material.opacity = 0.75;
+        }
+      } else {
+        whiteMesh.material = new THREE.MeshStandardMaterial({
+          map: frontTexture,
+          roughness: 0.25,
+          metalness: 0.0
+        });
+        whiteMesh.castShadow = true;
+        whiteMesh.receiveShadow = true;
+
+        backMesh.material = this.getBackMaterial(targetTheme);
+        backMesh.castShadow = true;
+        backMesh.receiveShadow = true;
+
+        if (edgeLines) {
+          edgeLines.visible = false;
+          edgeLines.material.opacity = 0.0;
+        }
+      }
+
+      group.userData.theme = targetTheme;
+    }
+
+    /**
+     * 更新放置虚影预览 Mesh 的样式色彩，与当前准备放置的积木样式呼应
+     * @param {THREE.Mesh} ghostMesh 虚影 Mesh 对象
+     * @param {string} themeKey 当前选中的样式: 'green' | 'blue' | 'gold' | 'transparent'
+     * @returns {void}
+     */
+    updateGhostTheme(ghostMesh, themeKey) {
+      if (!ghostMesh || !ghostMesh.material) return;
+      const colorMap = {
+        green: 0x22c55e,
+        blue: 0x38bdf8,
+        gold: 0xf59e0b,
+        transparent: 0xa5f3fc
+      };
+      const hex = colorMap[themeKey] || 0x38bdf8;
+      ghostMesh.material.color.setHex(hex);
+      ghostMesh.material.opacity = themeKey === 'transparent' ? 0.45 : 0.62;
+    }
+
+    /**
      * 创建半透明放置虚影预览 Mesh (精确尺寸 2.4 x 3.2 x 1.6)
      * @returns {THREE.Mesh} 半透明发光虚影 Mesh
      */
     createGhostMesh() {
       const ghostMat = new THREE.MeshBasicMaterial({
-        color: 0x38bdf8,
+        color: 0x22c55e,
         transparent: true,
         opacity: 0.62,
         wireframe: false

@@ -64,6 +64,7 @@ window.MJM = window.MJM || {};
     heightOffset: 0,        // 悬浮离地微调高度偏移
     isPhysicsRunning: false,// 物理引擎是否处于自由动态模拟状态
     activeTool: 'place',    // 当前激活的工具: 'place' | 'shoot' | 'explode'
+    currentTheme: 'green',  // 当前选定的积木放置样式主题: 'green' | 'blue' | 'gold' | 'transparent'
     undoStack: [],          // 操作历史撤销栈
   };
 
