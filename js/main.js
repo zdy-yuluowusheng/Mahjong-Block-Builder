@@ -33,6 +33,45 @@ window.MJM = window.MJM || {};
           const names = { flat: '平放 (Flat)', standing: '竖立 (Domino)', side: '侧立 (Side)' };
           this.ui.showToast(`📐 姿态切换为：${names[pose]}`);
           this.updateGhostPlacement();
+        },
+        onSaveSnapshot: (name) => {
+          try {
+            const snap = MJM.snapshotManager.saveToStorage(name);
+            this.ui.renderSnapshotList();
+            this.ui.showToast(`💾 已保存快照【${snap.name}】（共 ${snap.tileCount} 张）`);
+          } catch (err) {
+            this.ui.showToast(`⚠️ 保存失败：${err.message}`);
+          }
+        },
+        onLoadSnapshot: (snapshot) => {
+          try {
+            MJM.snapshotManager.restore(snapshot, this);
+            this.ui.showToast(`📂 已成功载入快照【${snapshot.name}】（共 ${snapshot.tileCount} 张）`);
+          } catch (err) {
+            this.ui.showToast(`⚠️ 载入失败：${err.message}`);
+          }
+        },
+        onExportCurrent: () => {
+          try {
+            MJM.snapshotManager.exportToFile();
+            this.ui.showToast('📤 已导出当前桌面图纸文件');
+          } catch (err) {
+            this.ui.showToast(`⚠️ 导出失败：${err.message}`);
+          }
+        },
+        onImportFile: (file) => {
+          MJM.snapshotManager.importFromFile(file)
+            .then(data => {
+              MJM.snapshotManager.restore(data, this);
+              this.ui.closeSnapshotModal();
+              this.ui.showToast(`📥 成功导入并载入图纸【${data.name || file.name}】！`);
+            })
+            .catch(err => {
+              this.ui.showToast(`⚠️ 导入失败：${err.message}`);
+            });
+        },
+        onResetPhysics: () => {
+          this.resetToPrePhysics();
         }
       });
 
@@ -611,8 +650,20 @@ window.MJM = window.MJM || {};
           physStatus.style.color = '#f59e0b';
         }
         this.ghostMesh.visible = false;
+
+        // 核心增强：若场景中有牌，自动捕获推倒前状态快照并激活复位按钮
+        if (MJM.GameState.placedTiles.length > 0) {
+          try {
+            const preSnap = MJM.snapshotManager.captureCurrent('物理模拟前现场');
+            MJM.snapshotManager.setPrePhysicsSnapshot(preSnap);
+            this.ui.updateResetButtonVisibility(true);
+          } catch (e) {
+            console.warn('自动快照记录异常:', e);
+          }
+        }
+
         this.physics.setAllTilesDynamic(MJM.GameState.placedTiles, true);
-        this.ui.showToast('💥 物理引擎已激活！体验推倒与连锁碰撞');
+        this.ui.showToast('💥 物理引擎已激活！已自动暂存现场，随时可【⏪ 复位】');
         MJM.soundEngine.playClack(1.0);
       } else {
         if (btnToggle) btnToggle.classList.remove('btn-physics-active');
@@ -625,6 +676,27 @@ window.MJM = window.MJM || {};
         this.physics.setAllTilesDynamic(MJM.GameState.placedTiles, false);
         this.ui.showToast('🧱 已锁定物理，进入精准搭建模式');
         this.updateGhostPlacement();
+      }
+    }
+
+    /**
+     * 将当前桌面场景一键复原至物理模拟前自动拍摄的快照状态
+     * @returns {void}
+     */
+    resetToPrePhysics() {
+      const preSnap = MJM.snapshotManager.getPrePhysicsSnapshot();
+      if (!preSnap) {
+        this.ui.showToast('ℹ️ 暂无可复位的搭建现场');
+        return;
+      }
+
+      try {
+        MJM.snapshotManager.restore(preSnap, this);
+        // 复原后保持 prePhysicsSnapshot 仍可用，方便再次推倒并再次复位
+        this.ui.updateResetButtonVisibility(true);
+        this.ui.showToast('⏪ 已完美复原至推倒前的搭建状态！');
+      } catch (err) {
+        this.ui.showToast(`⚠️ 复位失败：${err.message}`);
       }
     }
 
@@ -667,6 +739,10 @@ window.MJM = window.MJM || {};
       }
 
       this.physics.clearProjectiles(this.scene);
+
+      // 清除复位按钮与临时快照
+      this.ui.updateResetButtonVisibility(false);
+      MJM.snapshotManager.setPrePhysicsSnapshot(null);
 
       if (hasTiles) {
         MJM.GameState.placedTiles.forEach(t => {
@@ -751,6 +827,11 @@ window.MJM = window.MJM || {};
       const bpFunc = MJM.BLUEPRINTS[bpKey];
       if (bpFunc) {
         bpFunc(spawnDirect);
+        try {
+          const preSnap = MJM.snapshotManager.captureCurrent('图纸现场');
+          MJM.snapshotManager.setPrePhysicsSnapshot(preSnap);
+          this.ui.updateResetButtonVisibility(true);
+        } catch (e) {}
         MJM.soundEngine.playSnap();
         this.ui.showToast(`📋 已载入经典图纸！随时点击【💥 真实物理】体验推倒`);
       }

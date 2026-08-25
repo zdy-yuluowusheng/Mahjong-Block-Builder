@@ -26,9 +26,12 @@
 - 34 种标准麻将牌，支持 1～4 副牌（136～544 张）自由搭建。
 - 平放、竖立、侧立三种姿态，配合网格和牌面智能吸附。
 - 搭建与真实物理双模式，可体验多米诺倾倒、投球撞击和震荡冲击。
+- 💥 **物理模拟自动快照与【⏪ 一键复位】**：推倒/炸碎后瞬间恢复现场，支持无限次反复演练。
+- 💾 **本地持久化快照库 (LocalStorage)**：利用浏览器同源沙箱做到 100% 用户间数据物理隔离。
+- 📤 **自定义图纸导出/导入**：一键导出为 `.json` 图纸文件或导入分享作品。
 - 5 套内置经典图纸，一键生成长城、金字塔、宝塔等结构。
 - Canvas 动态生成高清牌面，Web Audio 实时合成游戏音效。
-- 免安装、免构建、免服务器，支持直接通过 `file:///` 协议运行。
+- 免安装、免构建、免服务器，支持直接通过 `file:///` 协议或静态托管平台（Netlify/Vercel/GitHub Pages）直接运行。
 
 ---
 
@@ -41,6 +44,7 @@
 | Cannon.js | 刚体、重力、摩擦与碰撞模拟 |
 | Canvas API | 动态生成 34 种麻将牌面纹理 |
 | Web Audio API | 实时合成碰撞、吸附、发射与爆炸音效 |
+| LocalStorage API | 浏览器沙箱多快照存档与用户数据隔离 |
 
 ---
 
@@ -66,6 +70,8 @@ cd majiang-block-builder
 | **`R`** | 顺时针旋转当前放置角度 90°（0°/90°/180°/270°） |
 | **`E`** | 循环切换放置姿态（平放 ↔ 竖立 ↔ 侧立） |
 | **`Space`（空格）** | 切换搭建模式与真实物理模式 |
+| **【⏪ 复位】** | 一键复原至推倒前的完美搭建状态 |
+| **【💾 快照】** | 打开作品快照库，保存、载入、重命名或导出/导入图纸 |
 | **`Del` / `Backspace`** | 删除并回收鼠标悬停或选中的麻将牌 |
 | **`Ctrl + Z`** | 撤销上一次放置操作 |
 | **`Shift + 滚轮`** | 微调放置虚影的离地高度 |
@@ -85,9 +91,9 @@ cd majiang-block-builder
 ```
 majiang-block-builder/
 ├── README.md                    # 项目介绍、运行方式与玩法说明
-├── index.html                   # 游戏主入口
+├── index.html                   # 游戏主入口与快照管理模态窗口
 ├── css/
-│   └── style.css                # 全部 UI 样式表、毛玻璃面板与动效
+│   └── style.css                # 全部 UI 样式表、毛玻璃面板、快照弹窗与动效
 └── js/
     ├── constants.js             # 牌型数据字典 (MJM.TILE_DEFINITIONS) 与全局状态 (MJM.GameState)
     ├── audio.js                 # Web Audio 纯代码合成音效引擎 (MJM.SoundEngine)
@@ -96,7 +102,8 @@ majiang-block-builder/
     ├── table.js                 # 3D 桌面台呢、网格吸附线、木质边框与平衡光照系统 (MJM.TableManager)
     ├── physics.js               # Cannon.js 物理世界、重力/刚体/碰撞动力学管理器 (MJM.PhysicsManager)
     ├── blueprints.js            # 5 套经典工程图纸数据与算法 (MJM.BLUEPRINTS)
-    ├── ui.js                    # UI 视图渲染、牌库托盘、副数切换与 Toast 交互控制器 (MJM.UIManager)
+    ├── snapshot.js              # 快照数据提取/还原、LocalStorage多存档管理与JSON图纸导入导出 (MJM.SnapshotManager)
+    ├── ui.js                    # UI 视图渲染、牌库托盘、副数切换、快照库交互与 Toast (MJM.UIManager)
     └── main.js                  # 游戏主应用核心总控 (MJM.GameApp)
 ```
 

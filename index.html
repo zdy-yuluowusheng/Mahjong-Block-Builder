@@ -50,6 +50,14 @@
       <span class="m-fab-icon">↩</span>
       <span class="m-fab-label">撤销</span>
     </button>
+    <button id="m-btn-reset" class="m-fab m-fab-reset" title="一键复原至推倒前的搭建状态" style="display: none;">
+      <span class="m-fab-icon">⏪</span>
+      <span class="m-fab-label">复位</span>
+    </button>
+    <button id="m-btn-snapshot" class="m-fab" title="作品快照与图纸库">
+      <span class="m-fab-icon">💾</span>
+      <span class="m-fab-label">快照</span>
+    </button>
   </div>
 
   <!-- 顶部主操作栏 -->
@@ -75,6 +83,8 @@
         ⚡ 微震
       </button>
       <button id="btn-undo" class="btn btn-pc-only" title="撤销上次放置 (Ctrl+Z)">↩ 撤销</button>
+      <button id="btn-physics-reset" class="btn btn-reset-highlight" title="一键复原至推倒前的完美搭建状态" style="display: none;">⏪ 复位</button>
+      <button id="btn-snapshot-modal" class="btn" title="作品快照与图纸库">💾 快照</button>
       <button id="btn-clear" class="btn btn-danger btn-pc-only" title="清空桌面全部麻将并回收">🧹 清空</button>
     </div>
 
@@ -241,6 +251,49 @@
     </div>
   </div>
 
+  <!-- 快照与图纸管理模态窗口 -->
+  <div id="snapshot-modal" class="modal-overlay">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>📸 作品快照与图纸库</span>
+          <span class="modal-badge-safe">🛡️ 本地隔离</span>
+        </div>
+        <button id="btn-close-snapshot-modal" class="btn-close-modal" aria-label="关闭快照弹窗">✕</button>
+      </div>
+      
+      <div class="modal-body">
+        <!-- 当前作品快速保存与导出区 -->
+        <div class="snapshot-create-card">
+          <div class="snapshot-card-title">💾 保存当前作品</div>
+          <div class="snapshot-input-row">
+            <input type="text" id="snapshot-name-input" class="snapshot-name-input" placeholder="输入快照名称 (例如：我的长城城堡)" maxlength="20">
+            <button id="btn-save-snapshot" class="btn btn-primary">保存快照</button>
+          </div>
+          <div class="snapshot-file-actions">
+            <button id="btn-export-current-file" class="btn btn-sm" title="将当前桌面作品下载为 .json 图纸文件">📤 导出当前图纸 (.json)</button>
+            <button id="btn-import-file-trigger" class="btn btn-sm" title="从本地电脑或手机导入外部 .json 图纸文件">📥 导入图纸文件</button>
+            <input type="file" id="snapshot-file-input" accept=".json" style="display:none;">
+          </div>
+        </div>
+
+        <!-- 本地存档列表 -->
+        <div class="snapshot-list-header">
+          <span class="snapshot-list-title">📂 我的本地快照列表 (<span id="snapshot-count-num">0</span>)</span>
+        </div>
+        <div id="snapshot-items-list" class="snapshot-items-list">
+          <!-- 动态渲染快照卡片 -->
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <div class="isolation-notice">
+          💡 <strong>数据隔离保障</strong>：所有快照均保存在您当前浏览器的本地存储（LocalStorage）中，绝不上传服务器，100% 私密独立。
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 全局 Toast 提示框 -->
   <div id="toast" class="toast">提示信息</div>
 
@@ -252,6 +305,7 @@
   <script src="js/table.js"></script>
   <script src="js/physics.js"></script>
   <script src="js/blueprints.js"></script>
+  <script src="js/snapshot.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/main.js"></script>
 </body>

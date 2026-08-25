@@ -105,6 +105,70 @@ window.MJM = window.MJM || {};
         }
       });
 
+      // 快照弹窗与复位交互绑定
+      const btnSnapshotModal = document.getElementById('btn-snapshot-modal');
+      const btnMobSnapshot = document.getElementById('m-btn-snapshot');
+      const btnCloseModal = document.getElementById('btn-close-snapshot-modal');
+      const snapshotModal = document.getElementById('snapshot-modal');
+      const btnSaveSnapshot = document.getElementById('btn-save-snapshot');
+      const btnExportCurrent = document.getElementById('btn-export-current-file');
+      const btnImportTrigger = document.getElementById('btn-import-file-trigger');
+      const fileInput = document.getElementById('snapshot-file-input');
+      const btnPhysicsReset = document.getElementById('btn-physics-reset');
+      const btnMobReset = document.getElementById('m-btn-reset');
+
+      btnSnapshotModal?.addEventListener('click', () => this.openSnapshotModal());
+      btnMobSnapshot?.addEventListener('click', () => this.openSnapshotModal());
+      btnCloseModal?.addEventListener('click', () => this.closeSnapshotModal());
+      snapshotModal?.addEventListener('click', (e) => {
+        if (e.target === snapshotModal) {
+          this.closeSnapshotModal();
+        }
+      });
+
+      // 保存快照
+      btnSaveSnapshot?.addEventListener('click', () => {
+        const nameInput = document.getElementById('snapshot-name-input');
+        const customName = nameInput ? nameInput.value.trim() : '';
+        if (this.callbacks.onSaveSnapshot) {
+          this.callbacks.onSaveSnapshot(customName);
+        }
+      });
+
+      // 导出当前图纸
+      btnExportCurrent?.addEventListener('click', () => {
+        if (this.callbacks.onExportCurrent) {
+          this.callbacks.onExportCurrent();
+        }
+      });
+
+      // 导入图纸文件
+      btnImportTrigger?.addEventListener('click', () => {
+        if (fileInput) {
+          fileInput.value = '';
+          fileInput.click();
+        }
+      });
+
+      fileInput?.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file && this.callbacks.onImportFile) {
+          this.callbacks.onImportFile(file);
+        }
+      });
+
+      // 复位按钮
+      btnPhysicsReset?.addEventListener('click', () => {
+        if (this.callbacks.onResetPhysics) {
+          this.callbacks.onResetPhysics();
+        }
+      });
+      btnMobReset?.addEventListener('click', () => {
+        if (this.callbacks.onResetPhysics) {
+          this.callbacks.onResetPhysics();
+        }
+      });
+
       // 移动端点击图纸后自动收起抽屉
       document.querySelectorAll('.blueprint-item').forEach(item => {
         item.addEventListener('click', () => {
@@ -405,6 +469,165 @@ window.MJM = window.MJM || {};
     getTileName(tileId) {
       const found = MJM.TILE_DEFINITIONS.find(t => t.id === tileId);
       return found ? found.name : tileId;
+    }
+
+    /**
+     * 打开作品快照与图纸管理模态窗口
+     * @returns {void}
+     */
+    openSnapshotModal() {
+      const modal = document.getElementById('snapshot-modal');
+      const input = document.getElementById('snapshot-name-input');
+      if (modal) {
+        modal.classList.add('active');
+        this.renderSnapshotList();
+        if (input) {
+          input.value = '';
+          setTimeout(() => input.focus(), 100);
+        }
+      }
+    }
+
+    /**
+     * 关闭作品快照与图纸管理模态窗口
+     * @returns {void}
+     */
+    closeSnapshotModal() {
+      const modal = document.getElementById('snapshot-modal');
+      if (modal) {
+        modal.classList.remove('active');
+      }
+    }
+
+    /**
+     * 渲染本地快照列表与交互按钮
+     * @returns {void}
+     */
+    renderSnapshotList() {
+      const container = document.getElementById('snapshot-items-list');
+      const countEl = document.getElementById('snapshot-count-num');
+      if (!container) return;
+
+      const list = MJM.snapshotManager ? MJM.snapshotManager.getStoredSnapshots() : [];
+      if (countEl) {
+        countEl.textContent = list.length;
+      }
+
+      container.innerHTML = '';
+
+      if (list.length === 0) {
+        const emptyDiv = document.createElement('div');
+        emptyDiv.className = 'snapshot-empty-hint';
+        emptyDiv.innerHTML = '📭 暂无本地快照存档<br><span style="font-size:11px; color:#64748b;">搭建你的专属建筑后，在上方输入名称即可保存！</span>';
+        container.appendChild(emptyDiv);
+        return;
+      }
+
+      list.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'snapshot-card';
+
+        const info = document.createElement('div');
+        info.className = 'snapshot-card-info';
+
+        const nameRow = document.createElement('div');
+        nameRow.className = 'snapshot-card-name-row';
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'snapshot-card-name';
+        nameSpan.textContent = item.name || '未命名快照';
+        nameSpan.title = item.name;
+
+        const badge = document.createElement('span');
+        badge.className = 'snapshot-card-badge';
+        badge.textContent = `${item.tileCount}张 / ${item.deckCount || 1}副`;
+
+        nameRow.appendChild(nameSpan);
+        nameRow.appendChild(badge);
+
+        const metaRow = document.createElement('div');
+        metaRow.className = 'snapshot-card-meta';
+        const timeStr = item.createTime ? new Date(item.createTime).toLocaleString() : '未知时间';
+        metaRow.textContent = `🕒 ${timeStr}`;
+
+        info.appendChild(nameRow);
+        info.appendChild(metaRow);
+
+        const actions = document.createElement('div');
+        actions.className = 'snapshot-card-actions';
+
+        // 载入按钮
+        const btnLoad = document.createElement('button');
+        btnLoad.className = 'btn btn-primary btn-sm';
+        btnLoad.textContent = '📂 载入';
+        btnLoad.title = '将该快照加载到桌面上';
+        btnLoad.addEventListener('click', () => {
+          if (this.callbacks.onLoadSnapshot) {
+            this.callbacks.onLoadSnapshot(item);
+          }
+          this.closeSnapshotModal();
+        });
+
+        // 导出文件按钮
+        const btnExport = document.createElement('button');
+        btnExport.className = 'btn btn-sm';
+        btnExport.textContent = '📤';
+        btnExport.title = '导出为 JSON 图纸文件';
+        btnExport.addEventListener('click', () => {
+          MJM.snapshotManager.exportToFile(item);
+          this.showToast(`📤 已导出【${item.name}】图纸文件`);
+        });
+
+        // 重命名按钮
+        const btnRename = document.createElement('button');
+        btnRename.className = 'btn btn-sm';
+        btnRename.textContent = '✏️';
+        btnRename.title = '重命名快照';
+        btnRename.addEventListener('click', () => {
+          const newName = prompt('请输入新的快照名称：', item.name);
+          if (newName !== null && newName.trim()) {
+            MJM.snapshotManager.renameSnapshot(item.id, newName.trim());
+            this.renderSnapshotList();
+            this.showToast('✏️ 快照已重命名');
+          }
+        });
+
+        // 删除按钮
+        const btnDelete = document.createElement('button');
+        btnDelete.className = 'btn btn-danger btn-sm';
+        btnDelete.textContent = '🗑️';
+        btnDelete.title = '删除此快照';
+        btnDelete.addEventListener('click', () => {
+          if (confirm(`确定要删除快照【${item.name}】吗？`)) {
+            MJM.snapshotManager.deleteFromStorage(item.id);
+            this.renderSnapshotList();
+            this.showToast('🗑️ 快照已删除');
+          }
+        });
+
+        actions.appendChild(btnLoad);
+        actions.appendChild(btnExport);
+        actions.appendChild(btnRename);
+        actions.appendChild(btnDelete);
+
+        card.appendChild(info);
+        card.appendChild(actions);
+        container.appendChild(card);
+      });
+    }
+
+    /**
+     * 更新顶部与移动端【⏪ 复位】按钮的显隐状态
+     * @param {boolean} visible - 是否显示复位按钮
+     * @returns {void}
+     */
+    updateResetButtonVisibility(visible) {
+      const btnReset = document.getElementById('btn-physics-reset');
+      const btnMobReset = document.getElementById('m-btn-reset');
+      const display = visible ? 'inline-flex' : 'none';
+      const mobDisplay = visible ? 'flex' : 'none';
+      if (btnReset) btnReset.style.display = display;
+      if (btnMobReset) btnMobReset.style.display = mobDisplay;
     }
   }
 
