@@ -7,6 +7,51 @@ window.MJM = window.MJM || {};
 
 (function (MJM) {
   /**
+   * 麻将牌真实物理档案。
+   * 渲染场景以厘米为单位，Cannon 世界以分米为单位。
+   * 尺寸、质量和重力属于物理基线，不作为手感调节项。
+   */
+  const TILE_PHYSICS = Object.freeze({
+    renderUnitsPerDecimeter: 10,
+    widthRender: 2.4,
+    heightRender: 3.2,
+    depthRender: 1.6,
+    massKg: 0.018,
+    gravityDmPerSec2: 98.1,
+    fixedTimeStep: 1 / 120,
+    maxSubSteps: 8,
+    maxFrameDelta: 0.05,
+    linearDamping: 0.08,
+    angularDamping: 0.26,
+    // 原生 Cannon 休眠由牌业务层接管；以下阈值只用于接触岛整体收敛。
+    sleepSpeedLimit: 0.03,
+    sleepTimeLimit: 0.25,
+    // 速度门只排除剧烈运动；持续运动与高频抖动由下方位姿窗口区分。
+    settleLinearSpeedLimit: 0.15,
+    settleAngularSpeedLimit: 0.80,
+    settleTimeLimit: 0.35,
+    settleDampingDelay: 0.10,
+    settleLinearVelocityScale: 0.18,
+    settleAngularVelocityScale: 0.12,
+    settleMaxPositionDriftDm: 0.008,
+    settleMaxAngleDriftRad: 0.030,
+    settleSupportNormalMinY: 0.35,
+    // Box 边缘接触可能在相邻求解子步间短暂消失；保留一个很短的接触滞回，
+    // 避免稀疏悬臂链因单帧接触闪断反复拆岛。真实脱离超过此时间仍会重新分岛。
+    settleContactGraceTime: 0.075,
+    tileTileFriction: 0.28,
+    tileTileRestitution: 0.02,
+    tileFeltFriction: 0.48,
+    tileFeltRestitution: 0.0,
+    contactEquationStiffness: 1e7,
+    contactEquationRelaxation: 6,
+    frictionEquationStiffness: 1e7,
+    frictionEquationRelaxation: 6,
+    pushDeltaVelocityDmPerSec: 6.0,
+    pushRelativeHeightDm: 0.10
+  });
+
+  /**
    * 34 种标准中国麻将牌型基准定义（每副 136 张）
    * @type {Array<{id: string, name: string, type: 'wan'|'tong'|'tiao'|'zi', baseCount: number}>}
    */
@@ -91,6 +136,7 @@ window.MJM = window.MJM || {};
 
   // 挂载到全局命名空间
   MJM.TILE_DEFINITIONS = TILE_DEFINITIONS;
+  MJM.TILE_PHYSICS = TILE_PHYSICS;
   MJM.GameState = GameState;
   MJM.initInventoryWithDeck = initInventoryWithDeck;
 

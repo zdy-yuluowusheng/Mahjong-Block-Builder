@@ -21,6 +21,7 @@ window.MJM = window.MJM || {};
 
       this.initThree();
       this.physics = new MJM.PhysicsManager();
+      this.physicsClock = new THREE.Clock();
       this.table = new MJM.TableManager(this.scene, this.camera, this.controls);
 
       this.ghostMesh = MJM.tileFactory.createGhostMesh();
@@ -1086,9 +1087,13 @@ window.MJM = window.MJM || {};
     animate() {
       requestAnimationFrame(this.animate);
       this.controls.update();
+      const physicsDelta = Math.min(
+        this.physicsClock.getDelta(),
+        MJM.TILE_PHYSICS.maxFrameDelta
+      );
 
       if (MJM.GameState.isPhysicsRunning || this.physics.projectiles.length > 0) {
-        this.physics.step(this.scene, MJM.GameState.placedTiles);
+        this.physics.step(this.scene, MJM.GameState.placedTiles, physicsDelta);
       }
 
       this.renderer.render(this.scene, this.camera);

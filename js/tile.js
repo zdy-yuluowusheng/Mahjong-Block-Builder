@@ -12,11 +12,11 @@ window.MJM = window.MJM || {};
      */
     constructor() {
       /** @type {number} 麻将最终精确宽度 X */
-      this.sizeX = 2.4;
+      this.sizeX = MJM.TILE_PHYSICS.widthRender;
       /** @type {number} 麻将最终精确高度 Y */
-      this.sizeY = 3.2;
+      this.sizeY = MJM.TILE_PHYSICS.heightRender;
       /** @type {number} 麻将最终精确厚度 Z */
-      this.sizeZ = 1.6;
+      this.sizeZ = MJM.TILE_PHYSICS.depthRender;
 
       /** @type {number} 白玉层厚度 */
       this.whiteThickness = 1.08;

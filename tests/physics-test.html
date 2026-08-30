@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>麻将牌物理基准测试</title>
+  <style>
+    body { font: 15px/1.6 system-ui, sans-serif; margin: 24px; color: #e5e7eb; background: #111827; }
+    h1 { margin-bottom: 8px; }
+    #summary { font-weight: 700; margin: 12px 0 20px; }
+    li { margin: 8px 0; padding: 8px 12px; border-radius: 6px; background: #1f2937; }
+    .pass { border-left: 4px solid #22c55e; }
+    .fail { border-left: 4px solid #ef4444; }
+    .warn { border-left: 4px solid #f59e0b; }
+    code { color: #93c5fd; }
+  </style>
+</head>
+<body>
+  <h1>麻将牌物理基准测试</h1>
+  <div id="summary">测试准备中…</div>
+  <ol id="results"></ol>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js"></script>
+  <script src="../js/constants.js?v=20260828-bridge-settle-4"></script>
+  <script src="../js/physics.js?v=20260828-bridge-settle-2"></script>
+  <script src="../js/tile-physics.js?v=20260828-bridge-settle-8"></script>
+  <script src="../js/blueprints.js?v=20260828-bridge-settle-1"></script>
+  <script src="tile-physics.test.js?v=20260828-bridge-settle-7"></script>
+</body>
+</html>

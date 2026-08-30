@@ -94,13 +94,17 @@ majiang-block-builder/
 ├── index.html                   # 游戏主入口与快照管理模态窗口
 ├── css/
 │   └── style.css                # 全部 UI 样式表、毛玻璃面板、快照弹窗与动效
+├── tests/
+│   ├── physics-test.html        # 浏览器内 Cannon.js 麻将物理基准测试入口
+│   └── tile-physics.test.js     # 落体、帧率、堆叠、受力后休眠和压力冒烟测试
 └── js/
-    ├── constants.js             # 牌型数据字典 (MJM.TILE_DEFINITIONS) 与全局状态 (MJM.GameState)
+    ├── constants.js             # 牌型数据、全局状态与麻将真实物理档案
     ├── audio.js                 # Web Audio 纯代码合成音效引擎 (MJM.SoundEngine)
     ├── texture.js               # 512x680 高清正楷与透明牌面 Canvas 纹理生成器 (MJM.MahjongTextureGenerator)
     ├── tile.js                  # 圆角模型几何体、白玉分色与水晶玻璃物理材质工厂 (MJM.MahjongTileFactory)
     ├── table.js                 # 3D 桌面台呢、网格吸附线、木质边框与平衡光照系统 (MJM.TableManager)
-    ├── physics.js               # Cannon.js 物理世界、重力/刚体/碰撞动力学管理器 (MJM.PhysicsManager)
+    ├── physics.js               # Cannon.js 世界、标准重力、单位换算与固定时间步 (MJM.PhysicsManager)
+    ├── tile-physics.js          # 麻将 18g 刚体、接触材质、稳定休眠、推倒与 Mesh 同步 (MJM.TilePhysicsSystem)
     ├── blueprints.js            # 5 套经典工程图纸数据与算法 (MJM.BLUEPRINTS)
     ├── snapshot.js              # 快照数据提取/还原、LocalStorage多存档管理与JSON图纸导入导出 (MJM.SnapshotManager)
     ├── ui.js                    # UI 视图渲染、牌库托盘、副数切换、快照库交互与 Toast (MJM.UIManager)
@@ -153,8 +157,9 @@ majiang-block-builder/
 ### 3. 双物理模式与解压互动工具
 - **🧱 搭建模式 (Freeze / Kinematic)**：零重力锁定，随心所欲搭建复杂拱门、悬空结构与高层金字塔。
 - **💥 真实物理模式 (Dynamic Physics)**：
-  - 基于 Cannon.js 刚体动力学，重力、弹性、摩擦力真实模拟。
-  - **👉 推倒多米诺**：点击立放牌张顶部施加冲量，触发骨牌连续倾倒反应。
+  - 麻将按 `24mm × 32mm × 16mm`、`18g` 和标准地球重力建模。
+  - 渲染厘米坐标与 Cannon 分米坐标显式换算，采用 `1/120s` 固定子步，物理速度不随屏幕刷新率变化。
+  - **👉 推倒竖牌**：点击立放牌张施加按真实质量计算的冲量，使单牌可靠翻倒。
   - **🎯 投球撞击**：发射高速金属重球轰碎麻将建筑。
   - **💥 震荡冲击**：在点击位置引爆冲击波，将周围麻将漫天炸飞。
   - **⚡ 桌面微震**：模拟地震测试结构抗震性。
@@ -163,7 +168,7 @@ majiang-block-builder/
 
 1. **🀄 经典对开牌山**（28张）：还原真实麻将开局南北对家双层长龙牌墩。
 2. **🔺 三阶金字塔**（14张）：3x3 底层 + 2x2 中层 + 1x1 顶层。
-3. **🌀 多米诺回字阵**（29张）：严谨 45° 斜角过渡与零挤压黄金间距，享受一推到底的无缝回环推倒。
+3. **🌀 多米诺回字阵**（29张）：用于竖牌稳定性和后续倒角碰撞体、多米诺传播专项调试。
 4. **🌉 跨海悬臂飞桥**（16张）：双向三阶悬臂引桥 + 中央凌空合拢飞梁与立式桥标。
 5. **🗼 四方叠叠宝塔**（12张）：交错井字形 6 层高塔。
 

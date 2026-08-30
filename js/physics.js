@@ -12,31 +12,23 @@ window.MJM = window.MJM || {};
      * @throws {never} 内部初始化不抛出未捕获异常
      */
     constructor() {
+      this.config = MJM.TILE_PHYSICS;
+      this.renderToPhysicsLength = value => value / this.config.renderUnitsPerDecimeter;
+      this.physicsToRenderLength = value => value * this.config.renderUnitsPerDecimeter;
+
       /** @type {CANNON.World} */
       this.world = new CANNON.World();
-      this.world.gravity.set(0, -22, 0); // 优化重力加速度：既保证下落打击感，又避免过大重力震荡导致骨牌自发倾倒
-      this.world.broadphase = new CANNON.NaiveBroadphase();
+      this.world.gravity.set(0, -this.config.gravityDmPerSec2, 0);
+      this.world.broadphase = new CANNON.SAPBroadphase(this.world);
       this.world.solver.iterations = 20; // 提高求解器迭代精度
-      this.world.solver.tolerance = 0.001;
-      this.world.allowSleep = true; // 启用休眠机制，静止物体保持稳定零抖动
+      this.world.solver.tolerance = 1e-7;
+      // 禁用 Cannon 的逐刚体自动休眠。麻将由 TilePhysicsSystem 按接触岛整体休眠，
+      // 避免同一牌堆中一部分牌先变成“无限质量”后把其余牌挤移。
+      this.world.allowSleep = false;
+      this.accumulator = 0;
 
-      /** @type {CANNON.Material} 麻将材质 */
-      this.matMahjong = new CANNON.Material('mahjong');
       /** @type {CANNON.Material} 桌面材质 */
-      this.matGround = new CANNON.Material('ground');
-
-      // 碰撞物理参数配置 (低弹性高摩擦，符合桌呢与密实树脂麻将物理特性)
-      const contactMat = new CANNON.ContactMaterial(this.matMahjong, this.matMahjong, {
-        friction: 0.75,
-        restitution: 0.05
-      });
-      const groundContactMat = new CANNON.ContactMaterial(this.matGround, this.matMahjong, {
-        friction: 0.85,
-        restitution: 0.02
-      });
-
-      this.world.addContactMaterial(contactMat);
-      this.world.addContactMaterial(groundContactMat);
+      this.matGround = new CANNON.Material('felt-ground');
 
       // 地面静态刚体
       const groundBody = new CANNON.Body({
@@ -47,6 +39,13 @@ window.MJM = window.MJM || {};
       groundBody.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
       this.world.addBody(groundBody);
       this.groundBody = groundBody;
+
+      this.tilePhysics = new MJM.TilePhysicsSystem(this.world, this.matGround, {
+        renderToPhysicsLength: this.renderToPhysicsLength,
+        physicsToRenderLength: this.physicsToRenderLength
+      });
+      // 兼容尚未拆分的小球工具；牌的材质和参数由 TilePhysicsSystem 独立管理。
+      this.matMahjong = this.tilePhysics.material;
 
       /** @type {Array<{mesh: THREE.Mesh, body: CANNON.Body, birthTime: number}>} 投射物队列 */
       this.projectiles = [];
@@ -65,22 +64,7 @@ window.MJM = window.MJM || {};
      * @throws {never} 内部捕获异常并安全返回
      */
     createTileBody(x, y, z, quaternion, halfX, halfY, halfZ) {
-      const halfExtents = new CANNON.Vec3(halfX, halfY, halfZ);
-      const shape = new CANNON.Box(halfExtents);
-      const body = new CANNON.Body({
-        mass: 0, // 初始搭建模式为静态 (零重力)
-        material: this.matMahjong,
-        position: new CANNON.Vec3(x, y, z),
-        quaternion: new CANNON.Quaternion(quaternion.x, quaternion.y, quaternion.z, quaternion.w),
-        linearDamping: 0.25,  // 线性阻尼：吸收地面细微震颤
-        angularDamping: 0.45, // 角阻尼：防止立式多米诺因浮点微震自发倾倒
-        allowSleep: true,
-        sleepSpeedLimit: 0.15,
-        sleepTimeLimit: 0.1
-      });
-      body.addShape(shape);
-      this.world.addBody(body);
-      return body;
+      return this.tilePhysics.createBody(x, y, z, quaternion, halfX, halfY, halfZ);
     }
 
     /**
@@ -103,23 +87,8 @@ window.MJM = window.MJM || {};
      * @throws {never} 内部安全循环
      */
     setAllTilesDynamic(placedTiles, isDynamic) {
-      placedTiles.forEach(t => {
-        if (!t.body) return;
-        if (isDynamic) {
-          t.body.type = CANNON.Body.DYNAMIC;
-          t.body.mass = 1.0;
-          t.body.velocity.set(0, 0, 0);
-          t.body.angularVelocity.set(0, 0, 0);
-          t.body.updateMassProperties();
-          t.body.wakeUp();
-        } else {
-          t.body.type = CANNON.Body.STATIC;
-          t.body.mass = 0;
-          t.body.velocity.set(0, 0, 0);
-          t.body.angularVelocity.set(0, 0, 0);
-          t.body.updateMassProperties();
-        }
-      });
+      this.accumulator = 0;
+      this.tilePhysics.setAllDynamic(placedTiles, isDynamic);
     }
 
     /**
@@ -128,11 +97,7 @@ window.MJM = window.MJM || {};
      * @returns {void}
      */
     pushTile(tileRecord) {
-      if (!tileRecord || !tileRecord.body) return;
-      const forward = new CANNON.Vec3(0, 0, 8);
-      tileRecord.body.quaternion.vmult(forward, forward);
-      tileRecord.body.applyImpulse(forward, new CANNON.Vec3(0, 1.2, 0));
-      MJM.soundEngine.playClack(1.0, 1.2);
+      this.tilePhysics.pushTile(tileRecord);
     }
 
     /**
@@ -158,15 +123,19 @@ window.MJM = window.MJM || {};
       scene.add(sphereMesh);
 
       const sphereBody = new CANNON.Body({
-        mass: 14.0,
+        mass: this.config.massKg * 14,
         material: this.matMahjong,
-        shape: new CANNON.Sphere(1.6),
+        shape: new CANNON.Sphere(this.renderToPhysicsLength(1.6)),
         linearDamping: 0.05,
         angularDamping: 0.05
       });
 
-      sphereBody.position.set(origin.x, origin.y, origin.z);
-      const velocity = dir.clone().multiplyScalar(58);
+      sphereBody.position.set(
+        this.renderToPhysicsLength(origin.x),
+        this.renderToPhysicsLength(origin.y),
+        this.renderToPhysicsLength(origin.z)
+      );
+      const velocity = dir.clone().multiplyScalar(this.renderToPhysicsLength(58));
       sphereBody.velocity.set(velocity.x, velocity.y, velocity.z);
 
       this.world.addBody(sphereBody);
@@ -188,21 +157,31 @@ window.MJM = window.MJM || {};
     triggerExplosion(scene, pt, placedTiles) {
       MJM.soundEngine.playExplosion();
 
+      const physicsPt = new CANNON.Vec3(
+        this.renderToPhysicsLength(pt.x),
+        this.renderToPhysicsLength(pt.y),
+        this.renderToPhysicsLength(pt.z)
+      );
+      const radius = this.renderToPhysicsLength(22);
+
       placedTiles.forEach(t => {
         const bPos = t.body.position;
-        const dx = bPos.x - pt.x;
-        const dy = bPos.y - pt.y;
-        const dz = bPos.z - pt.z;
-        const dist = Math.sqrt(dx * dx + dy * dy + dz * dz) + 0.1;
+        const dx = bPos.x - physicsPt.x;
+        const dy = bPos.y - physicsPt.y;
+        const dz = bPos.z - physicsPt.z;
+        const dist = Math.sqrt(dx * dx + dy * dy + dz * dz) + 0.01;
 
-        if (dist < 22) {
-          const force = (1 - dist / 22) * 35;
+        if (dist < radius) {
+          const deltaVelocity = (1 - dist / radius) * this.renderToPhysicsLength(35);
+          const upwardDeltaVelocity = this.renderToPhysicsLength(15);
           const impulse = new CANNON.Vec3(
-            (dx / dist) * force,
-            Math.max((dy / dist) * force, 15),
-            (dz / dist) * force
+            (dx / dist) * deltaVelocity * t.body.mass,
+            Math.max((dy / dist) * deltaVelocity, upwardDeltaVelocity) * t.body.mass,
+            (dz / dist) * deltaVelocity * t.body.mass
           );
-          t.body.applyImpulse(impulse, t.body.position);
+          this.tilePhysics.resetBodySettlement(t.body);
+          t.body.applyImpulse(impulse, new CANNON.Vec3(0, 0, 0));
+          t.body.wakeUp();
         }
       });
 
@@ -238,10 +217,15 @@ window.MJM = window.MJM || {};
      */
     shake(placedTiles) {
       placedTiles.forEach(t => {
-        const rx = (Math.random() - 0.5) * 4;
-        const ry = 4 + Math.random() * 3;
-        const rz = (Math.random() - 0.5) * 4;
-        t.body.applyImpulse(new CANNON.Vec3(rx, ry, rz), t.body.position);
+        const rx = this.renderToPhysicsLength((Math.random() - 0.5) * 4);
+        const ry = this.renderToPhysicsLength(4 + Math.random() * 3);
+        const rz = this.renderToPhysicsLength((Math.random() - 0.5) * 4);
+        this.tilePhysics.resetBodySettlement(t.body);
+        t.body.applyImpulse(
+          new CANNON.Vec3(rx * t.body.mass, ry * t.body.mass, rz * t.body.mass),
+          new CANNON.Vec3(0, 0, 0)
+        );
+        t.body.wakeUp();
       });
       MJM.soundEngine.playClack(1.0, 0.7);
     }
@@ -252,20 +236,40 @@ window.MJM = window.MJM || {};
      * @param {Array<Object>} placedTiles 麻将记录列表
      * @returns {void}
      */
-    step(scene, placedTiles) {
-      this.world.step(1 / 60);
+    step(scene, placedTiles, deltaSeconds) {
+      const safeDelta = Math.min(
+        Math.max(Number.isFinite(deltaSeconds) ? deltaSeconds : this.config.fixedTimeStep, 0),
+        this.config.maxFrameDelta
+      );
+      this.accumulator += safeDelta;
+      let subSteps = 0;
+      while (
+        this.accumulator + 1e-10 >= this.config.fixedTimeStep &&
+        subSteps < this.config.maxSubSteps
+      ) {
+        this.world.step(this.config.fixedTimeStep);
+        // 每个物理子步都检查接触拓扑；不能只观察渲染帧的最后一个子步。
+        this.tilePhysics.stabilizeBodies(placedTiles);
+        this.accumulator -= this.config.fixedTimeStep;
+        subSteps++;
+      }
 
-      placedTiles.forEach(t => {
-        t.mesh.position.copy(t.body.position);
-        t.mesh.quaternion.copy(t.body.quaternion);
-      });
+      if (subSteps === this.config.maxSubSteps && this.accumulator >= this.config.fixedTimeStep) {
+        this.accumulator %= this.config.fixedTimeStep;
+      }
+
+      this.tilePhysics.syncMeshes(placedTiles);
 
       for (let i = this.projectiles.length - 1; i >= 0; i--) {
         const p = this.projectiles[i];
-        p.mesh.position.copy(p.body.position);
+        p.mesh.position.set(
+          this.physicsToRenderLength(p.body.position.x),
+          this.physicsToRenderLength(p.body.position.y),
+          this.physicsToRenderLength(p.body.position.z)
+        );
         p.mesh.quaternion.copy(p.body.quaternion);
 
-        if (Date.now() - p.birthTime > 15000 || p.body.position.y < -20) {
+        if (Date.now() - p.birthTime > 15000 || p.body.position.y < this.renderToPhysicsLength(-20)) {
           scene.remove(p.mesh);
           if (p.mesh.geometry) p.mesh.geometry.dispose();
           if (p.mesh.material) p.mesh.material.dispose();
