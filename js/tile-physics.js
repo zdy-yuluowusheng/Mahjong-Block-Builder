@@ -188,6 +188,9 @@ window.MJM = window.MJM || {};
      * 对相互接触的麻将按“接触岛”整体休眠。
      * 休眠条件同时要求：岛与静态支撑相连、接触拓扑持续不变、全部牌低速，
      * 并且候选窗口内没有发生可见的平移或旋转爬移。
+     * @param {Array<Object>} placedTiles 场景中已放置的麻将记录对象列表
+     * @returns {void}
+     * @throws {never} 内部计算确保安全遍历，不抛出异常
      */
     stabilizeBodies(placedTiles) {
       const dynamicBodies = [];
@@ -362,9 +365,18 @@ window.MJM = window.MJM || {};
         // 低能量接触已持续存在时先消除求解器微速度；位姿窗口仍独立判断，
         // 因而持续翻倒、滑动或接触岛变化仍不会被直接休眠。
         if (lowEnergyDuration >= this.config.settleDampingDelay) {
+          // 渐进阻尼：随低能量持续时间自动增强衰减，加速残余抖动消散
+          const decay = Math.max(0.02, 1 - (lowEnergyDuration - this.config.settleDampingDelay) * 3);
           island.forEach(body => {
-            body.velocity.mult(this.config.settleLinearVelocityScale, body.velocity);
-            body.angularVelocity.mult(this.config.settleAngularVelocityScale, body.angularVelocity);
+            body.velocity.mult(this.config.settleLinearVelocityScale * decay, body.velocity);
+            body.angularVelocity.mult(this.config.settleAngularVelocityScale * decay, body.angularVelocity);
+            // 死区消除：过滤 SPOOK 求解器在接触面上每子步产生的微幅脉冲，彻底抚平高频微震
+            if (body.velocity.norm2() < 0.0004) {
+              body.velocity.set(0, 0, 0);
+            }
+            if (body.angularVelocity.norm2() < 0.0025) {
+              body.angularVelocity.set(0, 0, 0);
+            }
           });
         }
 

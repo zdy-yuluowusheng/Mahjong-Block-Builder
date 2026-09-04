@@ -153,6 +153,7 @@ window.MJM = window.MJM || {};
      * @param {THREE.Vector3} pt 爆炸中心点坐标
      * @param {Array<Object>} placedTiles 麻将记录列表
      * @returns {void}
+     * @throws {never} 内部计算冲量并安全施加，不抛出异常
      */
     triggerExplosion(scene, pt, placedTiles) {
       MJM.soundEngine.playExplosion();
@@ -172,8 +173,9 @@ window.MJM = window.MJM || {};
         const dist = Math.sqrt(dx * dx + dy * dy + dz * dz) + 0.01;
 
         if (dist < radius) {
-          const deltaVelocity = (1 - dist / radius) * this.renderToPhysicsLength(35);
-          const upwardDeltaVelocity = this.renderToPhysicsLength(15);
+          const factor = Math.max(0, 1 - dist / radius);
+          const deltaVelocity = factor * this.renderToPhysicsLength(35);
+          const upwardDeltaVelocity = factor * this.renderToPhysicsLength(15);
           const impulse = new CANNON.Vec3(
             (dx / dist) * deltaVelocity * t.body.mass,
             Math.max((dy / dist) * deltaVelocity, upwardDeltaVelocity) * t.body.mass,
