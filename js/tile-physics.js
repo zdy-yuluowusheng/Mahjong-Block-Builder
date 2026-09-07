@@ -21,6 +21,19 @@ window.MJM = window.MJM || {};
       this.settleState = new WeakMap();
       this.recentTileContacts = new Map();
       this.lastStaticSupportTime = new WeakMap();
+      this.sleepingIslands = new WeakMap();
+      // Cannon 0.6.2 的固定步进会重复累计 world.time；业务计时只累计实际子步。
+      this.simulationTime = 0;
+      this.world.addEventListener('removeBody', event => {
+        this.wakeSleepingIsland(event.body);
+        this.recentTileContacts.forEach((contact, key) => {
+          if (contact.bodyA === event.body || contact.bodyB === event.body) {
+            this.recentTileContacts.delete(key);
+          }
+        });
+        this.settleState.delete(event.body);
+        this.lastStaticSupportTime.delete(event.body);
+      });
 
       const tileContact = new CANNON.ContactMaterial(this.material, this.material, {
         friction: this.config.tileTileFriction,
@@ -63,17 +76,35 @@ window.MJM = window.MJM || {};
         quaternion: new CANNON.Quaternion(quaternion.x, quaternion.y, quaternion.z, quaternion.w),
         linearDamping: this.config.linearDamping,
         angularDamping: this.config.angularDamping,
-        // 只允许业务层显式 sleep()；关闭 Cannon 按单刚体速度自动休眠。
-        allowSleep: false,
+        // world.allowSleep=false 关闭自动入睡；刚体保留碰撞唤醒能力。
+        allowSleep: true,
         sleepSpeedLimit: this.config.sleepSpeedLimit,
         sleepTimeLimit: this.config.sleepTimeLimit
       });
 
       body.addShape(shape);
+      body.addEventListener('wakeup', () => this.wakeSleepingIsland(body));
       body.aabbNeedsUpdate = true;
       this.world.addBody(body);
       this.resetBodySettlement(body);
       return body;
+    }
+
+    /**
+     * 休眠后 Cannon 不再生成静态/休眠物体间的接触，必须保留入睡时的岛。
+     * 碰撞、主动施力或移除任一成员时，在下一次求解前唤醒整岛。
+     */
+    wakeSleepingIsland(body) {
+      const island = this.sleepingIslands.get(body);
+      if (!island) return;
+      // 先解除关联，避免 wakeup 事件递归，同时保留已经施加的冲量。
+      island.forEach(member => this.sleepingIslands.delete(member));
+      island.forEach(member => {
+        this.resetBodySettlement(member);
+        if (member.world === this.world && member.type === CANNON.Body.DYNAMIC) {
+          member.wakeUp();
+        }
+      });
     }
 
     /**
@@ -103,6 +134,8 @@ window.MJM = window.MJM || {};
       // 状态切换代表一次新的物理解算，不能沿用上一次运行留下的接触滞回。
       this.recentTileContacts.clear();
       this.lastStaticSupportTime = new WeakMap();
+      this.sleepingIslands = new WeakMap();
+      this.simulationTime = 0;
       placedTiles.forEach(tile => {
         const body = tile.body;
         if (!body) return;
@@ -173,7 +206,7 @@ window.MJM = window.MJM || {};
 
     /** 记录接触岛进入低能量状态时的姿态，用于限制休眠前爬移。 */
     beginSettlementCandidate(state, body) {
-      state.stableSince = this.world.time;
+      state.stableSince = this.simulationTime;
       state.anchorPosition = body.position.clone();
       state.anchorQuaternion = body.quaternion.clone();
     }
@@ -193,6 +226,7 @@ window.MJM = window.MJM || {};
      * @throws {never} 内部计算确保安全遍历，不抛出异常
      */
     stabilizeBodies(placedTiles) {
+      this.simulationTime += this.config.fixedTimeStep;
       const dynamicBodies = [];
       const bodySet = new Set();
 
@@ -215,7 +249,7 @@ window.MJM = window.MJM || {};
       });
 
       const contacts = this.world.contacts || [];
-      const now = this.world.time;
+      const now = this.simulationTime;
       contacts.forEach(contact => {
         const biIsTile = bodySet.has(contact.bi);
         const bjIsTile = bodySet.has(contact.bj);
@@ -355,12 +389,12 @@ window.MJM = window.MJM || {};
 
         island.forEach(body => {
           const state = this.settleState.get(body);
-          if (state.lowEnergySince === null) state.lowEnergySince = this.world.time;
+          if (state.lowEnergySince === null) state.lowEnergySince = now;
         });
         const lowEnergySince = Math.max.apply(null, island.map(body =>
           this.settleState.get(body).lowEnergySince
         ));
-        const lowEnergyDuration = this.world.time - lowEnergySince;
+        const lowEnergyDuration = now - lowEnergySince;
 
         // 低能量接触已持续存在时先消除求解器微速度；位姿窗口仍独立判断，
         // 因而持续翻倒、滑动或接触岛变化仍不会被直接休眠。
@@ -410,7 +444,7 @@ window.MJM = window.MJM || {};
         const stableSince = Math.max.apply(null, island.map(body =>
           this.settleState.get(body).stableSince
         ));
-        const stableDuration = this.world.time - stableSince;
+        const stableDuration = now - stableSince;
 
         if (stableDuration < this.config.settleTimeLimit) {
           island.forEach(body => {
@@ -428,6 +462,7 @@ window.MJM = window.MJM || {};
           return;
         }
 
+        const sleepingIsland = new Set(island);
         island.forEach(body => {
           const state = this.settleState.get(body);
           state.lastSleepCandidateDuration = stableDuration;
@@ -440,6 +475,7 @@ window.MJM = window.MJM || {};
           body.force.set(0, 0, 0);
           body.torque.set(0, 0, 0);
           body.sleep();
+          this.sleepingIslands.set(body, sleepingIsland);
           this.clearSettlementCandidate(state);
           state.wasForcedToSleep = true;
         });

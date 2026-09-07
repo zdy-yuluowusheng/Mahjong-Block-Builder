@@ -704,6 +704,118 @@
     return '1s 物理模拟耗时 ' + elapsedMs.toFixed(1) + 'ms；位置稳定';
   });
 
+  test('稳定计时按实际子步累计，完整观察后才休眠', function () {
+    [30, 60, 120].forEach(function (fps) {
+      const manager = new window.MJM.PhysicsManager();
+      const tile = createTile(manager);
+      manager.setAllTilesDynamic([tile], true);
+      let firstCandidateTime = null;
+      let elapsed = 0;
+      let slept = false;
+      for (let i = 0; i < fps * 2; i++) {
+        manager.step({ remove: function () {} }, [tile], 1 / fps);
+        elapsed += 1 / fps;
+        assert(closeTo(manager.tilePhysics.simulationTime, elapsed, 1e-9),
+          fps + 'Hz 下稳定时钟与实际子步不一致');
+        const state = manager.tilePhysics.settleState.get(tile.body);
+        if (firstCandidateTime === null && state.stableSince !== null) {
+          firstCandidateTime = state.stableSince;
+        }
+        if (tile.body.sleepState === CANNON.Body.SLEEPING) {
+          assert(firstCandidateTime !== null, '未经过观察窗口就休眠');
+          assert(elapsed - firstCandidateTime + 1e-9 >= window.MJM.TILE_PHYSICS.settleTimeLimit,
+            '休眠观察窗口短于配置的实际秒数');
+          slept = true;
+          break;
+        }
+      }
+      assert(slept, fps + 'Hz 下单牌未能稳定');
+      const timeBeforePause = manager.tilePhysics.simulationTime;
+      manager.step({ remove: function () {} }, [tile], 0);
+      assert(manager.tilePhysics.simulationTime === timeBeforePause, '无子步时计时仍在推进');
+    });
+    return '30/60/120Hz 计时一致；休眠前完成真实观察窗口';
+  });
+
+  test('真实球碰撞能够在求解前唤醒整组休眠牌', function () {
+    const manager = new window.MJM.PhysicsManager();
+    const tiles = [
+      createTile(manager, { y: 0.8, quaternion: flatQuaternion() }),
+      createTile(manager, { y: 2.4, quaternion: flatQuaternion() })
+    ];
+    manager.setAllTilesDynamic(tiles, true);
+    // 等待到普通接触缓存早已过期，验证入睡时的岛仍可用于唤醒。
+    step(manager, tiles, 2, 120);
+    assert(tiles.every(tile => tile.body.sleepState === CANNON.Body.SLEEPING), '初始牌堆未休眠');
+    const anchors = tiles.map(tile => tile.body.position.clone());
+    const ball = new CANNON.Body({
+      mass: window.MJM.TILE_PHYSICS.massKg * 14,
+      material: manager.matMahjong,
+      shape: new CANNON.Sphere(manager.renderToPhysicsLength(1.6))
+    });
+    ball.position.set(0, 0.16, -0.8);
+    ball.velocity.set(0, 0, manager.renderToPhysicsLength(58));
+    manager.world.addBody(ball);
+
+    let collisionSolved = false;
+    const originalSolve = manager.world.solver.solve;
+    manager.world.solver.solve = function (dt, world) {
+      if (!collisionSolved && world.contacts.some(contact =>
+        (contact.bi === ball && contact.bj === tiles[0].body) ||
+        (contact.bj === ball && contact.bi === tiles[0].body))) {
+        assert(tiles.every(tile => tile.body.sleepState === CANNON.Body.AWAKE),
+          '球撞击时仍有牌以休眠状态参与求解');
+        collisionSolved = true;
+      }
+      return originalSolve.call(this, dt, world);
+    };
+    step(manager, tiles, 0.5, 120);
+    assert(collisionSolved, '球未实际接触目标牌');
+    assert(tiles.some((tile, index) => tile.body.position.distanceTo(anchors[index]) > 0.02),
+      '球撞击后牌堆没有实际移动');
+    manager.world.removeBody(ball);
+    step(manager, tiles, 6, 120);
+    assert(tiles.every(tile => tile.body.sleepState === CANNON.Body.SLEEPING), '球撞击后未重新稳定');
+    return '球实际碰撞、求解前整岛唤醒、牌堆移动并重新休眠';
+  });
+
+  test('移除已休眠底牌后上层重新下落，远处牌保持休眠', function () {
+    const manager = new window.MJM.PhysicsManager();
+    const bottom = createTile(manager, { y: 0.8, quaternion: flatQuaternion() });
+    const top = createTile(manager, { y: 2.4, quaternion: flatQuaternion() });
+    const remote = createTile(manager, { x: 20, y: 0.8, quaternion: flatQuaternion() });
+    const tiles = [bottom, top, remote];
+    manager.setAllTilesDynamic(tiles, true);
+    step(manager, tiles, 2, 120);
+    assert(tiles.every(tile => tile.body.sleepState === CANNON.Body.SLEEPING), '初始牌堆未休眠');
+    manager.removeBody(bottom.body);
+    assert(top.body.sleepState === CANNON.Body.AWAKE, '失去底牌后上层未立即唤醒');
+    assert(remote.body.sleepState === CANNON.Body.SLEEPING, '移除支撑错误地唤醒了无关牌');
+    step(manager, [top, remote], 2, 120);
+    assert(Math.abs(top.mesh.position.y - 0.8) < 0.08, '上层仍悬空，未落到桌面');
+    assert(top.body.sleepState === CANNON.Body.SLEEPING, '落桌后没有重新稳定');
+    return '上层落桌至约 0.8cm 并再次休眠；无关牌未唤醒';
+  });
+
+  test('主动推牌立即唤醒整组，模式切换不保留旧休眠岛', function () {
+    const manager = new window.MJM.PhysicsManager();
+    const tiles = [
+      createTile(manager, { y: 0.8, quaternion: flatQuaternion() }),
+      createTile(manager, { y: 2.4, quaternion: flatQuaternion() })
+    ];
+    manager.setAllTilesDynamic(tiles, true);
+    step(manager, tiles, 2, 120);
+    assert(tiles.every(tile => tile.body.sleepState === CANNON.Body.SLEEPING), '初始牌堆未休眠');
+    manager.pushTile(tiles[1]);
+    assert(tiles.every(tile => tile.body.sleepState === CANNON.Body.AWAKE), '推牌没有立即唤醒整岛');
+    assert(tiles[1].body.velocity.norm() > 0, '整岛唤醒清掉了已施加冲量');
+    manager.setAllTilesDynamic(tiles, false);
+    manager.setAllTilesDynamic(tiles, true);
+    assert(manager.tilePhysics.simulationTime === 0, '新一轮模拟没有重置稳定时钟');
+    assert(tiles.every(tile => !manager.tilePhysics.sleepingIslands.has(tile.body)), '模式切换残留旧岛');
+    return '施力后同步唤醒且保留冲量；模式切换清理旧状态';
+  });
+
   const tests = results.filter(item => item.pass !== null);
   const warnings = results.filter(item => item.pass === null);
   const passed = tests.filter(item => item.pass).length;

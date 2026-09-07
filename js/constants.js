@@ -23,20 +23,22 @@ window.MJM = window.MJM || {};
     maxFrameDelta: 0.05,
     linearDamping: 0.08,
     angularDamping: 0.26,
-    // 原生 Cannon 休眠由牌业务层接管；以下阈值只用于接触岛整体收敛。
+    // world 关闭自动入睡；保留 Cannon 的碰撞唤醒速度阈值。
     sleepSpeedLimit: 0.03,
     sleepTimeLimit: 0.25,
     // 速度门只排除剧烈运动；持续运动与高频抖动由下方位姿窗口区分。
     settleLinearSpeedLimit: 0.15,
     settleAngularSpeedLimit: 0.80,
-    settleTimeLimit: 0.35,
-    settleDampingDelay: 0.10,
+    // 使用真实子步秒数，保留原来约 175ms 的观察窗口和 50ms 的阻尼等待。
+    // 旧值 0.35/0.10 受 Cannon world.time 双倍累计影响，实际时长只有一半。
+    settleTimeLimit: 0.175,
+    settleDampingDelay: 0.05,
     settleLinearVelocityScale: 0.18,
     settleAngularVelocityScale: 0.12,
     settleMaxPositionDriftDm: 0.008,
     settleMaxAngleDriftRad: 0.030,
     settleSupportNormalMinY: 0.35,
-    // Box 边缘接触可能在相邻求解子步间短暂消失；保留一个很短的接触滞回，
+    // 按实际时间保留 75ms 接触滞回，容忍 Box 边缘接触在相邻子步间短暂消失，
     // 避免稀疏悬臂链因单帧接触闪断反复拆岛。真实脱离超过此时间仍会重新分岛。
     settleContactGraceTime: 0.075,
     tileTileFriction: 0.28,
