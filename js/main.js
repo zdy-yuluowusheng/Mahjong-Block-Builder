@@ -142,6 +142,8 @@ window.MJM = window.MJM || {};
      */
     initInteractions() {
       // 触控交互辅助变量：用于精准区分短按轻触 (Tap) 与拖拽转动视角 (Orbit Drag)
+      const activePointers = new Set();
+      let tapPointerId = null;
       let touchStartX = 0;
       let touchStartY = 0;
       let touchStartTime = 0;
@@ -180,6 +182,13 @@ window.MJM = window.MJM || {};
 
       // 记录按下起点坐标与时间
       this.renderer.domElement.addEventListener('pointerdown', (e) => {
+        activePointers.add(e.pointerId);
+        if (activePointers.size !== 1 || e.isPrimary === false) {
+          tapPointerId = null;
+          isTouchDragging = true;
+          return;
+        }
+        tapPointerId = e.pointerId;
         touchStartX = e.clientX;
         touchStartY = e.clientY;
         touchStartTime = performance.now();
@@ -193,6 +202,7 @@ window.MJM = window.MJM || {};
 
       // 检测拖动距离
       this.renderer.domElement.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== tapPointerId) return;
         const dist = Math.hypot(e.clientX - touchStartX, e.clientY - touchStartY);
         if (dist > 10) {
           isTouchDragging = true;
@@ -201,6 +211,10 @@ window.MJM = window.MJM || {};
 
       // 响应轻触点击放置
       this.renderer.domElement.addEventListener('pointerup', (e) => {
+        activePointers.delete(e.pointerId);
+        const isTapPointer = e.pointerId === tapPointerId;
+        if (isTapPointer) tapPointerId = null;
+        if (!isTapPointer || activePointers.size > 0) return;
         if (e.button !== 0 && e.pointerType === 'mouse') return;
 
         const duration = performance.now() - touchStartTime;
@@ -214,6 +228,13 @@ window.MJM = window.MJM || {};
           this.handleCanvasClick();
         }
       });
+
+      const cancelTap = (e) => {
+        activePointers.delete(e.pointerId);
+        if (e.pointerId === tapPointerId) tapPointerId = null;
+      };
+      this.renderer.domElement.addEventListener('pointercancel', cancelTap);
+      this.renderer.domElement.addEventListener('lostpointercapture', cancelTap);
 
       // 键盘快捷键（PC 端保留）
       window.addEventListener('keydown', (e) => {
@@ -344,6 +365,19 @@ window.MJM = window.MJM || {};
       return null;
     }
 
+    /** 将候选位置逐层抬高，直到与所有已放置牌分离；每张牌最多跨过一次。 */
+    resolvePlacementPosition(pos, dim) {
+      pos.y = Math.max(pos.y, dim.halfY);
+      for (let i = 0; i <= MJM.GameState.placedTiles.length; i++) {
+        const collision = this.checkCollisionWithPlacedTiles(pos, dim);
+        if (!collision) return true;
+        const otherDim = this.getTileDimensions(collision.pose, collision.rotSteps);
+        pos.y = collision.mesh.position.y + otherDim.halfY + dim.halfY +
+          Math.max(0, MJM.GameState.heightOffset);
+      }
+      return false;
+    }
+
     /**
      * 实时计算并更新半透明虚影的吸附位置（100% 物理级防穿模与无缝紧密贴合引擎）
      * @returns {void}
@@ -360,6 +394,9 @@ window.MJM = window.MJM || {};
         return;
       }
 
+      // 连点可能发生在两次渲染之间，射线检测前主动同步新牌和相机矩阵。
+      this.scene.updateMatrixWorld(true);
+      this.camera.updateMatrixWorld(true);
       this.raycaster.setFromCamera(this.mouse, this.camera);
 
       // 收集所有可供射线检测的目标网格
@@ -394,12 +431,6 @@ window.MJM = window.MJM || {};
           const snapY = newDim.halfY + MJM.GameState.heightOffset;
           candidatePos.set(snapX, snapY, snapZ);
 
-          // 核心防穿模：如果桌面上算出的位置与场上现有的牌发生重叠，自动将新牌抬高堆叠在上面
-          const collision = this.checkCollisionWithPlacedTiles(candidatePos, newDim);
-          if (collision) {
-            const collDim = this.getTileDimensions(collision.pose, collision.rotSteps);
-            candidatePos.y = collision.mesh.position.y + collDim.halfY + newDim.halfY + MJM.GameState.heightOffset;
-          }
         } else {
           // 2. 命中某张具体的麻将牌：基于碰撞法向精确计算 6 面无缝紧贴位置
           const targetRecord = MJM.GameState.placedTiles.find(t => t.mesh === parentGroup);
@@ -465,16 +496,12 @@ window.MJM = window.MJM || {};
             }
           }
 
-          // 二次防穿模碰撞检测：如果紧贴的位置被第三张牌阻挡，自动推至顶面堆叠
-          const thirdColl = this.checkCollisionWithPlacedTiles(candidatePos, newDim, targetRecord);
-          if (thirdColl) {
-            const thirdDim = this.getTileDimensions(thirdColl.pose, thirdColl.rotSteps);
-            candidatePos.y = thirdColl.mesh.position.y + thirdDim.halfY + newDim.halfY + MJM.GameState.heightOffset;
-          }
         }
 
-        // 最终校验：确保高度绝不低于桌面表面
-        candidatePos.y = Math.max(candidatePos.y, newDim.halfY);
+        if (!this.resolvePlacementPosition(candidatePos, newDim)) {
+          this.ghostMesh.visible = false;
+          return;
+        }
 
         this.ghostMesh.position.copy(candidatePos);
         this.ghostMesh.visible = true;
@@ -531,6 +558,8 @@ window.MJM = window.MJM || {};
      * @returns {void}
      */
     placeTileAtGhost() {
+      if (MJM.GameState.activeTool !== 'place' || MJM.GameState.isPhysicsRunning ||
+          !this.ghostMesh.visible) return;
       const tileId = MJM.GameState.selectedTileId;
       const remain = MJM.GameState.inventory[tileId] || 0;
       if (remain <= 0) {
@@ -538,10 +567,15 @@ window.MJM = window.MJM || {};
         return;
       }
 
+      // 提交时再次校验，避免过期预览位置直接写入场景和物理世界。
+      const dim = this.getTileDimensions(MJM.GameState.currentPose, MJM.GameState.rotationYSteps);
+      const position = this.ghostMesh.position.clone();
+      if (!this.resolvePlacementPosition(position, dim)) return;
+
       const currentTheme = MJM.GameState.currentTheme || MJM.tileFactory.currentTheme || 'green';
       const mesh = MJM.tileFactory.createTileMesh(tileId, currentTheme);
-      mesh.position.copy(this.ghostMesh.position);
-      mesh.quaternion.copy(this.ghostMesh.quaternion);
+      mesh.position.copy(position);
+      mesh.quaternion.copy(dim.quaternion);
       this.scene.add(mesh);
 
       const body = this.physics.createTileBody(
